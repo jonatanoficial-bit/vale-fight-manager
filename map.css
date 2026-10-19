@@ -1,0 +1,82 @@
+/* Evolução 18.2 — mapa cartográfico do Brasil e praças em posição geográfica. */
+.expansion-map-display {
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 54% 73%, rgba(255, 191, 71, .16), transparent 20%),
+    radial-gradient(ellipse at 48% 50%, rgba(48, 142, 195, .24), transparent 48%),
+    linear-gradient(145deg, #060b11, #112631 58%, #08090d);
+}
+
+.expansion-map-display::before {
+  inset: 3% 14% 2% 13%;
+  border: 0;
+  border-radius: 0;
+  transform: none;
+  background: linear-gradient(145deg, rgba(42, 125, 171, .9), rgba(19, 62, 89, .92) 58%, rgba(10, 35, 52, .96));
+  clip-path: polygon(43% 2%, 55% 6%, 63% 11%, 71% 12%, 76% 18%, 84% 23%, 87% 31%, 94% 38%, 90% 47%, 94% 55%, 87% 64%, 88% 71%, 80% 78%, 74% 87%, 67% 94%, 61% 99%, 54% 94%, 49% 86%, 41% 82%, 36% 73%, 28% 68%, 22% 59%, 15% 51%, 10% 41%, 15% 33%, 21% 27%, 23% 20%, 31% 15%, 35% 8%);
+  box-shadow: none;
+  filter: drop-shadow(0 0 2px rgba(146, 221, 255, .9)) drop-shadow(0 0 19px rgba(58, 164, 219, .32));
+}
+
+.expansion-map-display::after {
+  position: absolute;
+  z-index: 1;
+  inset: 3% 14% 2% 13%;
+  content: "";
+  background:
+    linear-gradient(115deg, transparent 0 28%, rgba(189, 230, 250, .16) 28.2% 28.6%, transparent 28.8% 100%),
+    linear-gradient(25deg, transparent 0 50%, rgba(189, 230, 250, .12) 50.2% 50.5%, transparent 50.7% 100%),
+    linear-gradient(158deg, transparent 0 61%, rgba(189, 230, 250, .13) 61.2% 61.5%, transparent 61.7% 100%);
+  clip-path: polygon(43% 2%, 55% 6%, 63% 11%, 71% 12%, 76% 18%, 84% 23%, 87% 31%, 94% 38%, 90% 47%, 94% 55%, 87% 64%, 88% 71%, 80% 78%, 74% 87%, 67% 94%, 61% 99%, 54% 94%, 49% 86%, 41% 82%, 36% 73%, 28% 68%, 22% 59%, 15% 51%, 10% 41%, 15% 33%, 21% 27%, 23% 20%, 31% 15%, 35% 8%);
+  opacity: .9;
+  pointer-events: none;
+}
+
+.expansion-map-glow {
+  z-index: 0;
+  width: 58%;
+  height: 77%;
+  top: 11%;
+  left: 22%;
+  border: 1px solid rgba(133, 214, 252, .2);
+  border-radius: 50%;
+  box-shadow: 0 0 46px rgba(43, 161, 219, .16);
+  transform: rotate(-8deg);
+}
+
+.expansion-map-lines {
+  z-index: 0;
+  opacity: .34;
+  background:
+    linear-gradient(rgba(112, 197, 235, .14) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(112, 197, 235, .14) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.expansion-map-display .expansion-map-title {
+  z-index: 4;
+  right: 18px;
+  bottom: 15px;
+  color: #e4f5ff;
+  text-shadow: 0 2px 12px #000;
+}
+
+.expansion-map-display .expansion-map-title::before {
+  display: block;
+  margin-bottom: 4px;
+  color: #8ecff2;
+  content: "MAPA DE PRAÇAS";
+  font: 800 7px var(--font-text);
+  letter-spacing: .17em;
+}
+
+.expansion-map-display .expansion-map-title span { color: #f4cb73; }
+.expansion-node { z-index: 5; }
+.expansion-node b { background: #071924; }
+.expansion-node small { padding: 2px 4px; background: rgba(2, 7, 11, .75); text-shadow: 0 1px 4px #000; }
+
+@media (max-width: 790px) {
+  .expansion-map-display::before,
+  .expansion-map-display::after { inset: 3% 10% 2% 10%; }
+  .expansion-node small { padding: 1px 3px; }
+}

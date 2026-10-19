@@ -160,9 +160,9 @@
     { id: 'domo-aurora', name: 'Domo Aurora', city: 'Rio de Janeiro', capacity: 11800, rental: 185000, production: 88000, ticket: 145, badge: 'PREMIUM' },
   ];
   const expansionMarkets = [
-    { id: 'sao-paulo', city: 'São Paulo', region: 'Sudeste', venueId: 'vale-arena', mark: 'SP', x: 38, y: 63, unlockCost: 0, upgradeCost: 165000, minReputation: 0, minFans: 0, starting: true, copy: 'A sede VALE. Sua estrutura inicial já tem equipe, relacionamento local e acesso à Arena Vale.', audience: 420, media: .05, discount: .04, color: 'gold' },
-    { id: 'campinas', city: 'Campinas', region: 'Interior premium', venueId: 'pavilhao-norte', mark: 'CP', x: 31, y: 56, unlockCost: 145000, upgradeCost: 210000, minReputation: 24, minFans: 2600, copy: 'Uma praça de recorrência e margem: ativa parceiros do interior e cria um segundo calendário regional.', audience: 610, media: .08, discount: .06, color: 'blue' },
-    { id: 'rio', city: 'Rio de Janeiro', region: 'Vitrine nacional', venueId: 'domo-aurora', mark: 'RJ', x: 48, y: 68, unlockCost: 310000, upgradeCost: 360000, minReputation: 42, minFans: 9000, copy: 'A maior vitrine do calendário nacional. Requer marca forte, mas acelera transmissão, hospitalidade e alcance.', audience: 980, media: .13, discount: .08, color: 'red' },
+    { id: 'sao-paulo', city: 'São Paulo', region: 'Sudeste', venueId: 'vale-arena', mark: 'SP', x: 54, y: 75, unlockCost: 0, upgradeCost: 165000, minReputation: 0, minFans: 0, starting: true, copy: 'A sede VALE. Sua estrutura inicial já tem equipe, relacionamento local e acesso à Arena Vale.', audience: 420, media: .05, discount: .04, color: 'gold' },
+    { id: 'campinas', city: 'Campinas', region: 'Interior premium', venueId: 'pavilhao-norte', mark: 'CP', x: 49, y: 69, unlockCost: 145000, upgradeCost: 210000, minReputation: 24, minFans: 2600, copy: 'Uma praça de recorrência e margem: ativa parceiros do interior e cria um segundo calendário regional.', audience: 610, media: .08, discount: .06, color: 'blue' },
+    { id: 'rio', city: 'Rio de Janeiro', region: 'Vitrine nacional', venueId: 'domo-aurora', mark: 'RJ', x: 63, y: 76, unlockCost: 310000, upgradeCost: 360000, minReputation: 42, minFans: 9000, copy: 'A maior vitrine do calendário nacional. Requer marca forte, mas acelera transmissão, hospitalidade e alcance.', audience: 980, media: .13, discount: .08, color: 'red' },
   ];
   const promotionPlans = [
     { id: 'local', name: 'Circuito local', cost: 18000, audience: 320, media: 9000, copy: 'Rádio, mídia de bairro e base de fãs.' },
