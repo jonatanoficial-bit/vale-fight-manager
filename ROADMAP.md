@@ -31,7 +31,7 @@ O planejamento-base do MVP está organizado em **13 lotes**. Cada lote deve ampl
 
 ## Próximas evoluções
 
-19. Carreira conectada: cloud save, perfis, histórico de temporadas e comparação de carreiras.
+19. Passaporte de carreira: histórico persistente de marcos, arquivamento de temporadas, perfil exportável/importável e camada preparada para futura sincronização autenticada.
 
 Licenciamento de marcas, cloud save, áudio, IA de torcida e novos continentes continuam priorizados em [FUTURE_VISION.md](FUTURE_VISION.md).
 

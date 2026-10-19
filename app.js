@@ -1,4 +1,4 @@
-/* Vale Fight Manager — MVP Fases 1 a 13 + Evoluções 14–16
+/* Vale Fight Manager — MVP Fases 1 a 13 + Evoluções 14–19
    Dados, atletas e organizações desta demonstração são fictícios. */
 (function () {
   'use strict';
@@ -94,6 +94,9 @@
   }
   function createCompetitionState() {
     return { selectedOfferId: 'rising-cup', active: null, completed: [], history: [] };
+  }
+  function createCareerArchiveState() {
+    return { currentSeason: 1, startWeek: 1, lastArchivedWeek: null, milestones: [], archives: [], importedAt: null, lastExportedAt: null };
   }
   const campSessions = {
     striking: { label: 'Striking técnico', icon: '✦', copy: 'Precisão, combinações e leitura de distância.', gains: { striking: 2, defense: 1 }, fatigue: 9, camp: 6, facility: 'ring' },
@@ -302,7 +305,7 @@
 
   function makeSeed() {
     return {
-      schemaVersion: 18,
+      schemaVersion: 19,
       complete: false,
       view: 'home',
       onboardingStep: 1,
@@ -340,6 +343,7 @@
       competitions: createCompetitionState(),
       regionalImpact: {},
       expansion: createExpansionState(),
+      careerArchive: createCareerArchiveState(),
     };
   }
 
@@ -347,7 +351,7 @@
     try {
       const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
       if (parsed && parsed.schemaVersion >= 1) {
-        const migrated = { ...makeSeed(), ...parsed, schemaVersion: 18 };
+        const migrated = { ...makeSeed(), ...parsed, schemaVersion: 19 };
         migrated.world = parsed.world ? { ...createWorldState(), ...parsed.world } : createWorldState();
         migrated.world.events = Array.isArray(migrated.world.events) ? migrated.world.events.map((event, index) => ({ ...event, week: Number.isFinite(event.week) ? event.week : index + 2 })) : createWorldState().events;
         migrated.world.inbox = Array.isArray(migrated.world.inbox) ? migrated.world.inbox : structuredClone(createWorldState().inbox);
@@ -370,6 +374,8 @@
         migrated.regionalImpact = parsed.regionalImpact && typeof parsed.regionalImpact === 'object' ? parsed.regionalImpact : {};
         const savedExpansion = parsed.expansion || {};
         migrated.expansion = { ...createExpansionState(), ...savedExpansion, franchises: { ...createExpansionState().franchises, ...(savedExpansion.franchises || {}) }, history: Array.isArray(savedExpansion.history) ? savedExpansion.history : [] };
+        const savedCareerArchive = parsed.careerArchive || {};
+        migrated.careerArchive = { ...createCareerArchiveState(), ...savedCareerArchive, milestones: Array.isArray(savedCareerArchive.milestones) ? savedCareerArchive.milestones : [], archives: Array.isArray(savedCareerArchive.archives) ? savedCareerArchive.archives : [] };
         migrated.trainingCamp = parsed.trainingCamp ? { ...createTrainingCampState(), ...parsed.trainingCamp, weeklyPlan: Array.isArray(parsed.trainingCamp.weeklyPlan) && parsed.trainingCamp.weeklyPlan.length === 7 ? parsed.trainingCamp.weeklyPlan : createTrainingCampState().weeklyPlan, history: Array.isArray(parsed.trainingCamp.history) ? parsed.trainingCamp.history : [] } : createTrainingCampState();
         migrated.scouting = parsed.scouting ? { ...createScoutingState(), ...parsed.scouting, reports: parsed.scouting.reports && typeof parsed.scouting.reports === 'object' ? parsed.scouting.reports : {}, shortlist: Array.isArray(parsed.scouting.shortlist) ? parsed.scouting.shortlist : [], history: Array.isArray(parsed.scouting.history) ? parsed.scouting.history : [] } : createScoutingState();
         migrated.staffCenter = parsed.staffCenter ? { ...createStaffCenterState(), ...parsed.staffCenter, hiredIds: Array.isArray(parsed.staffCenter.hiredIds) ? parsed.staffCenter.hiredIds : [], history: Array.isArray(parsed.staffCenter.history) ? parsed.staffCenter.history : [] } : createStaffCenterState();
@@ -943,6 +949,79 @@
     state.ledger.unshift({ title, category, amount, kind, week: `S${state.week}` });
     state.ledger = state.ledger.slice(0, 18);
   }
+  function careerArchive() { return state.careerArchive || (state.careerArchive = createCareerArchiveState()); }
+  function careerRecord() {
+    return state.fighters.reduce((record, fighter) => {
+      const [wins = 0, losses = 0, draws = 0] = String(fighter.record || '0-0-0').split('-').map(Number);
+      return { wins: record.wins + wins, losses: record.losses + losses, draws: record.draws + draws };
+    }, { wins: 0, losses: 0, draws: 0 });
+  }
+  function activeCareerTitles() { return Object.keys(circuitCampaign().titles || {}).length; }
+  function recordCareerMilestone(title, copy, tone = 'gold') {
+    const archive = careerArchive();
+    const latest = archive.milestones[0];
+    if (latest && latest.title === title && latest.week === state.week) return;
+    archive.milestones.unshift({ week: state.week, title, copy, tone });
+    archive.milestones = archive.milestones.slice(0, 18);
+  }
+  function archiveCurrentSeason() {
+    const archive = careerArchive();
+    if (state.week <= archive.startWeek) { toast('Avance ao menos uma semana antes de arquivar a temporada.'); return; }
+    if (archive.lastArchivedWeek === state.week) { toast('Esta semana já foi arquivada. Continue a carreira para abrir uma nova marca.'); return; }
+    const record = careerRecord();
+    const fighter = selectedFighter();
+    const snapshot = {
+      season: archive.currentSeason,
+      startWeek: archive.startWeek,
+      endWeek: state.week,
+      academy: state.draft.academyName,
+      fighter: fighter?.name || 'Elenco em formação',
+      record: `${record.wins}-${record.losses}-${record.draws}`,
+      cash: state.cash,
+      fans: state.fans,
+      reputation: state.reputation,
+      titles: activeCareerTitles(),
+      bases: Object.values(state.expansion?.franchises || {}).filter(Boolean).length,
+    };
+    archive.archives.unshift(snapshot);
+    archive.archives = archive.archives.slice(0, 8);
+    archive.lastArchivedWeek = state.week;
+    recordCareerMilestone(`Temporada ${snapshot.season} arquivada`, `${snapshot.record} no cartel coletivo · ${snapshot.titles} título(s) · ${snapshot.bases} base(s) ativa(s).`, 'gold');
+    archive.currentSeason += 1;
+    archive.startWeek = state.week;
+    persist(); render(); toast(`Temporada ${snapshot.season} arquivada no passaporte da carreira.`);
+  }
+  function exportCareerProfile() {
+    const archive = careerArchive();
+    const payload = { app: 'Vale Fight Manager', format: 'career-profile-v1', exportedAt: new Date().toISOString(), data: structuredClone(state) };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `vale-career-s${state.week}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    archive.lastExportedAt = `Semana ${state.week}`;
+    persist(); render(); toast('Perfil exportado. Guarde o arquivo para restaurar esta carreira em outro navegador.');
+  }
+  function importCareerProfile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const payload = JSON.parse(String(reader.result || ''));
+        const imported = payload?.data || payload;
+        if (!imported || typeof imported !== 'object' || !imported.draft || !Number.isFinite(imported.week)) throw new Error('perfil inválido');
+        clearFightAutomation();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(imported));
+        state = loadState();
+        state.view = 'career';
+        careerArchive().importedAt = `Semana ${state.week}`;
+        persist(); render(); toast('Perfil de carreira importado com sucesso.');
+      } catch (error) { toast('Não foi possível importar este arquivo de carreira.'); }
+    };
+    reader.readAsText(file);
+  }
   function toast(message) {
     const element = document.createElement('div');
     element.className = 'toast';
@@ -965,7 +1044,7 @@
     return `<header class="topbar"><div class="manager"><div class="manager-avatar">♛</div><div><div class="overline">Gestor da academia</div><strong>${escapeHTML(state.draft.managerName || 'Novo empresário')}</strong></div></div><div class="resources"><div class="resource cash"><div class="resource-label">💵 Caixa disponível</div><strong>${money(state.cash)}</strong></div><div class="resource"><div class="resource-label">♛ Reputação</div><strong>${state.reputation}</strong></div><div class="resource fans"><div class="resource-label">♟ Fãs</div><strong>${state.fans.toLocaleString('pt-BR')}</strong></div></div><div class="week-chip">SEMANA ${state.week}<small>${state.date}</small></div></header>`;
   }
   function sideBar() {
-    return `<aside class="sidebar"><div class="brand"><span class="brand-mark">V</span><div><div class="brand-name">VALE</div><div class="brand-sub">Fight Manager</div></div></div><nav class="nav" aria-label="Módulos principais">${navButton('home', '⌂', 'Central')}${navButton('roster', '♟', 'Lutadores')}${navButton('scouting', '⌕', 'Prospecção')}${navButton('training', '✦', 'Camp')}${navButton('staff', '◌', 'Equipe')}${navButton('negotiation', '♢', 'Negociar')}${navButton('competitions', '♛', 'Competições')}${navButton('events', '▦', 'Eventos')}${navButton('expansion', '◫', 'Expansão')}${navButton('sponsors', '✧', 'Marcas')}${navButton('fight', '⚑', 'Fight Night')}${navButton('rankings', '♜', 'Rankings')}${navButton('world', '◉', 'Mundo')}${navButton('academy', '⌂', 'Academia')}${navButton('finance', '▥', 'Finanças')}${navButton('saves', '▣', 'Saves')}</nav><div class="sidebar-bottom"><strong>EVOLUÇÃO 18</strong>Praças, franquias e expansão regional</div></aside>`;
+    return `<aside class="sidebar"><div class="brand"><span class="brand-mark">V</span><div><div class="brand-name">VALE</div><div class="brand-sub">Fight Manager</div></div></div><nav class="nav" aria-label="Módulos principais">${navButton('home', '⌂', 'Central')}${navButton('roster', '♟', 'Lutadores')}${navButton('scouting', '⌕', 'Prospecção')}${navButton('training', '✦', 'Camp')}${navButton('staff', '◌', 'Equipe')}${navButton('negotiation', '♢', 'Negociar')}${navButton('competitions', '♛', 'Competições')}${navButton('events', '▦', 'Eventos')}${navButton('expansion', '◫', 'Expansão')}${navButton('sponsors', '✧', 'Marcas')}${navButton('fight', '⚑', 'Fight Night')}${navButton('rankings', '♜', 'Rankings')}${navButton('world', '◉', 'Mundo')}${navButton('career', '◆', 'Carreira')}${navButton('academy', '⌂', 'Academia')}${navButton('finance', '▥', 'Finanças')}${navButton('saves', '▣', 'Saves')}</nav><div class="sidebar-bottom"><strong>EVOLUÇÃO 19</strong>Passaporte, temporadas e perfis</div></aside>`;
   }
   function statCard(label, value, note, color = '') { return `<article class="card stat-card"><span class="stat-label">${label}</span><strong style="${color ? `color:${color}` : ''}">${value}</strong><span class="delta">${note}</span></article>`; }
   function regionalOpponent(fighter) {
@@ -1362,6 +1441,7 @@
     if (state.view === 'sponsors') view = sponsorshipView();
     if (state.view === 'competitions') view = competitionView();
     if (state.view === 'world') view = worldView();
+    if (state.view === 'career') view = careerView();
     if (state.view === 'saves') view = savesView();
     if (state.view === 'finance') view = financeView();
     app.innerHTML = shell(view);
@@ -1395,6 +1475,8 @@
     state.ledger = [{ title: 'Capital de abertura', category: 'Início de carreira', amount: state.cash, week: 'S1', kind: 'income' }, { title: 'Licenças e abertura', category: 'Operação', amount: -18000, week: 'S1', kind: 'expense' }];
     state.cash -= 18000;
     state.complete = true;
+    state.careerArchive = createCareerArchiveState();
+    recordCareerMilestone('Carreira iniciada', `${state.draft.academyName} abriu as portas em ${state.draft.city} com ${starter.name} como atleta fundador.`, 'blue');
     addMessage(`${starter.name} assinou como o primeiro atleta de ${state.draft.academyName}.`);
     persist(); render(); toast('Carreira criada. Seu primeiro atleta já está no elenco.');
   }
@@ -1427,6 +1509,7 @@
     state.contractHistory.unshift({ fighter: fighter.name, status: 'assinado', week: state.week, terms: `${money(negotiatedOffer.signing)} + ${money(negotiatedOffer.salary)}/semana` });
     addLedger(`Assinatura: ${prospect.name}`, 'Contrato de atleta', -negotiatedOffer.signing, 'expense');
     addLedger(`Salário inicial: ${prospect.name}`, 'Folha de pagamento', -negotiatedOffer.salary, 'expense');
+    recordCareerMilestone('Novo talento contratado', `${prospect.name} entrou no elenco com contrato de ${contract.duration} temporada(s).`, 'blue');
     addMessage(`${prospect.name} aceitou a proposta. O atleta entrou no elenco.`);
     state.negotiation = { ...state.negotiation, status: 'accepted', result: `${prospect.name} assinou por ${contract.duration} temporada(s).` };
     persist(); render(); toast(`${prospect.name} foi contratado e agora pode ser gerido.`);
@@ -1705,6 +1788,7 @@
     center.history.unshift({ week: state.week, title, copy });
     center.history = center.history.slice(0, 8);
     addLedger(title, `Expansão regional · ${market.region}`, -investment.cost, 'expense');
+    recordCareerMilestone(title, copy, investment.type === 'abrir' ? 'gold' : 'blue');
     addMessage(copy);
     persist(); render(); toast(investment.type === 'abrir' ? 'Franquia inaugurada. Os próximos eventos já usam o novo bônus.' : 'Base evoluída. A nova eficiência já vale para a próxima produção.');
   }
@@ -2140,6 +2224,7 @@
       fight.result.round = fight.round;
       fight.result.clock = fightClock(fight);
     }
+    recordCareerMilestone(won ? 'Vitória registrada' : 'Noite de aprendizado', `${fighter.name} ${won ? 'venceu' : 'perdeu para'} ${fight.opponent.name} por ${method} em ${eventLabel}.`, won ? 'green' : 'red');
   }
   function executeTactic(key) {
     const fight = state.fight;
@@ -2249,6 +2334,25 @@
     state.view = 'saves';
     persist(); render(); toast('Slot ' + (index + 1) + ' carregado.');
   }
+  function careerView() {
+    const archive = careerArchive();
+    const fighter = selectedFighter();
+    const record = careerRecord();
+    const titles = activeCareerTitles();
+    const bases = Object.values(state.expansion?.franchises || {}).filter(Boolean).length;
+    const weeksInSeason = Math.max(1, state.week - archive.startWeek + 1);
+    const canArchive = state.week > archive.startWeek && archive.lastArchivedWeek !== state.week;
+    const milestones = archive.milestones.length
+      ? archive.milestones.slice(0, 8).map((milestone) => {
+        const tone = ['gold', 'blue', 'green', 'red'].includes(milestone.tone) ? milestone.tone : 'gold';
+        return `<div class="career-milestone ${tone}"><span>S${Number(milestone.week) || 1}</span><div><strong>${escapeHTML(milestone.title)}</strong><small>${escapeHTML(milestone.copy)}</small></div></div>`;
+      }).join('')
+      : '<div class="career-empty">Seu passaporte começa a ser escrito quando a primeira decisão for tomada.</div>';
+    const seasons = archive.archives.length
+      ? archive.archives.map((season) => `<article class="career-season-card"><div><span>TEMPORADA ${Number(season.season) || 1}</span><strong>${escapeHTML(season.academy || state.draft.academyName)}</strong><small>S${Number(season.startWeek) || 1} — S${Number(season.endWeek) || state.week}</small></div><div class="career-season-stats"><span><b>${escapeHTML(season.record || '0-0-0')}</b> cartel</span><span><b>${Number(season.titles) || 0}</b> títulos</span><span><b>${Number(season.bases) || 0}</b> bases</span></div><p>${escapeHTML(season.fighter || 'Elenco em formação')} · ${money(Number(season.cash) || 0)} · ${(Number(season.fans) || 0).toLocaleString('pt-BR')} fãs</p></article>`).join('')
+      : '<div class="career-empty">Ainda não há temporadas arquivadas. Finalize um ciclo quando quiser registrar uma fotografia permanente da carreira.</div>';
+    return `<section class="content career-page"><section class="career-hero card"><div class="career-hero-orbit orbit-one"></div><div class="career-hero-orbit orbit-two"></div><div class="career-hero-copy"><span class="eyebrow">VALE CAREER VAULT · PERFIL LOCAL</span><h1>Seu nome<br><span class="text-gold">fica na história.</span></h1><p>Registre marcos, feche temporadas e leve seu perfil para outro navegador com um arquivo próprio. Esta camada é local e controlada por você.</p><div class="career-hero-actions"><button class="button" data-action="archive-season" ${canArchive ? '' : 'disabled'}>ARQUIVAR TEMPORADA ${archive.currentSeason}</button><button class="button secondary" data-action="export-career">EXPORTAR PERFIL</button></div></div><aside class="career-passport"><div class="career-passport-mark">V</div><span>PASSAPORTE VALE</span><strong>${escapeHTML(state.draft.academyName || 'Academia VALE')}</strong><small>${escapeHTML(state.draft.managerName || 'Gestor VALE')} · ${escapeHTML(state.draft.city || 'Brasil')}</small><div><b>TEMP. ${archive.currentSeason}</b><b>SEMANA ${state.week}</b></div></aside></section><section class="career-stat-grid">${statCard('Ciclo em curso', `${weeksInSeason} sem.`, `temporada ${archive.currentSeason} desde S${archive.startWeek}`, 'var(--gold-bright)')}${statCard('Cartel coletivo', `${record.wins}-${record.losses}-${record.draws}`, `${state.fighters.length} atleta(s) sob gestão`, 'var(--white)')}${statCard('Títulos ativos', titles, titles ? 'cinturões no passaporte' : 'rota de conquista em aberto', 'var(--gold-bright)')}${statCard('Rede de bases', bases, `${state.fans.toLocaleString('pt-BR')} fãs no perfil`, 'var(--blue)')}</section><section class="career-layout"><article class="card career-timeline"><div class="card-title"><span>Linha do tempo</span><small>${archive.milestones.length} marco(s) persistente(s)</small></div><div class="career-milestone-list">${milestones}</div></article><aside class="career-side"><article class="card career-control"><div class="card-title"><span>Controle do perfil</span><small>portável · local</small></div><div class="career-control-row"><div><strong>Exportar carreira</strong><small>Gera um arquivo JSON com elenco, temporadas, economia e decisões.</small></div><button class="button secondary" data-action="export-career">EXPORTAR</button></div><div class="career-control-row"><div><strong>Importar carreira</strong><small>Restaura um perfil exportado por este jogo neste navegador.</small></div><label class="button secondary career-import-label" for="career-import">IMPORTAR</label><input id="career-import" type="file" accept="application/json,.json" /></div><div class="career-control-status"><span>●</span><div><strong>PERFIL LOCAL ATIVO</strong><small>${archive.lastExportedAt ? `última exportação: ${escapeHTML(archive.lastExportedAt)}` : archive.importedAt ? `perfil importado: ${escapeHTML(archive.importedAt)}` : 'nenhum serviço externo conectado'}</small></div></div></article><article class="card career-current"><div class="card-title"><span>Capítulo atual</span><small>em progresso</small></div><div class="career-current-athlete">${fighter ? `${fighterAvatar(fighter, 'profile-portrait')}<div><strong>${escapeHTML(fighter.name)}</strong><small>${fighterIdentity(fighter)} · ${fighter.record}</small></div>` : '<span>◇</span><div><strong>Elenco em formação</strong><small>Contrate um atleta para começar a registrar o cartel.</small></div>'}</div><div class="career-current-grid"><span><b>${state.reputation}</b> reputação</span><span><b>${state.fans.toLocaleString('pt-BR')}</b> fãs</span><span><b>${money(state.cash)}</b> caixa</span></div><button class="button secondary" data-nav="saves">GERIR SLOTS LOCAIS</button></article></aside></section><section class="career-archive card"><div class="card-title"><span>Temporadas arquivadas</span><small>${archive.archives.length}/8 registros preservados</small></div><div class="career-season-grid">${seasons}</div></section></section>`;
+  }
   function savesView() {
     const slots = loadSaveSlots();
     return `<section class="content saves-page"><div class="page-heading"><div><div class="eyebrow">Carreira local · temporada mundial</div><h1>Proteja<br><span class="text-gold">seu legado.</span></h1><p class="page-copy">Três slots locais para guardar momentos decisivos da carreira. O save automático continua ativo neste navegador.</p></div><button class="button secondary" data-nav="home">VOLTAR À CENTRAL</button></div><section class="save-autosave card"><div><span class="eyebrow">AUTOSAVE ATIVO</span><h2>Seu progresso é gravado a cada decisão.</h2><p>Slots manuais servem para preservar bifurcações da carreira antes de uma luta, contratação ou semana importante.</p></div><div class="autosave-status"><span>●</span><strong>ARMAZENAMENTO LOCAL</strong><small>navegador atual</small></div></section><section class="save-slot-grid">${slots.map((slot, index) => `<article class="card save-slot ${slot ? 'occupied' : 'empty'}"><div class="save-slot-top"><span>SLOT 0${index + 1}</span><b>${slot ? 'REGISTRADO' : 'DISPONÍVEL'}</b></div>${slot ? `<div class="save-slot-body"><h2>${escapeHTML(slot.academy)}</h2><p>${escapeHTML(slot.manager)} · Semana ${slot.week}</p><div><span>CAIXA</span><strong>${money(slot.cash)}</strong></div><small>Último save: ${escapeHTML(slot.savedAt)}</small></div><div class="save-slot-actions"><button class="button secondary" data-action="load-save-slot" data-slot="${index}">CARREGAR</button><button class="button" data-action="save-slot" data-slot="${index}">ATUALIZAR</button></div>` : `<div class="save-slot-empty"><span>◇</span><h2>Novo ponto de retorno</h2><p>Guarde a carreira atual neste espaço.</p><button class="button" data-action="save-slot" data-slot="${index}">SALVAR AQUI</button></div>`}</article>`).join('')}</section></section>`;
@@ -2311,10 +2415,14 @@
       if (action === 'throw-towel') throwTowel();
       if (action === 'save-slot') saveToSlot(Number(button.dataset.slot));
       if (action === 'load-save-slot') loadFromSlot(Number(button.dataset.slot));
+      if (action === 'archive-season') archiveCurrentSeason();
+      if (action === 'export-career') exportCareerProfile();
       if (action === 'watch-event') { state.world.watchedEventId = button.dataset.id; const event = state.world.events.find((entry) => entry.id === button.dataset.id); addMessage(`Você passou a monitorar ${event.name}. Os resultados aparecerão ao avançar a semana.`); persist(); render(); toast(`Agora acompanhando ${event.name}.`); }
       if (action === 'advance-week') advanceWeek();
       if (action === 'reset') openModal('Recomeçar carreira', '<p>Isso apagará o save local deste navegador. Esta ação não afeta o código do projeto nem o repositório.</p>', [{ id: 'cancel', label: 'Cancelar', className: 'secondary', onClick: () => {} }, { id: 'confirm', label: 'Apagar save', className: 'danger', onClick: resetCareer }]);
     }));
+    const importInput = app.querySelector('#career-import');
+    if (importInput) importInput.addEventListener('change', (event) => importCareerProfile(event.target.files?.[0]));
     const form = app.querySelector('#onboarding-form'); if (form) form.addEventListener('submit', (event) => { event.preventDefault(); startCareer(); });
   }
   window.ValeFightManager = { reset: () => resetCareer(), getState: () => structuredClone(state) };
