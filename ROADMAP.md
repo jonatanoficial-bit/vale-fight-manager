@@ -27,9 +27,11 @@ O planejamento-base do MVP está organizado em **13 lotes**. Cada lote deve ampl
 
 17. Produção comercial de eventos: card completo, três setores de ingressos, distribuição de mídia, ativações de patrocínio, custos contratados e impacto regional persistente por praça.
 
+18. Expansão de praças e franquias: bases regionais com requisitos, investimento, níveis persistentes e bônus reais de alcance, mídia e eficiência operacional nos eventos da cidade.
+
 ## Próximas evoluções
 
-18. Expansão de praças e franquias: novas regiões, capacidade de arena, histórico local e decisões de crescimento por mercado.
+19. Carreira conectada: cloud save, perfis, histórico de temporadas e comparação de carreiras.
 
 Licenciamento de marcas, cloud save, áudio, IA de torcida e novos continentes continuam priorizados em [FUTURE_VISION.md](FUTURE_VISION.md).
 

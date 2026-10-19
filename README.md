@@ -1,4 +1,4 @@
-# Vale Fight Manager — MVP Fases 1 a 13 + Evoluções 14 a 17
+# Vale Fight Manager — MVP Fases 1 a 13 + Evoluções 14 a 18
 
 Vertical slice jogável do simulador de gestão de carreiras de boxe e MMA. Esta entrega trabalha com atletas, eventos e organizações fictícios e salva a carreira no `localStorage` do navegador.
 
@@ -45,10 +45,12 @@ Vertical slice jogável do simulador de gestão de carreiras de boxe e MMA. Esta
 - Fight Night 2D aprofundada: escolha de ritmo antes do sino, relógio de round, leitura visual de distância/grade/clinch/solo, tokens que se reposicionam e replay persistente dos momentos-chave.
 - Produção comercial de eventos: card completo configurável, setores cage-side/arquibancada baixa/alta, estratégia de preço, pacote de distribuição, ativação de patrocínio e projeção financeira transparente.
 - Cada show próprio agora persiste o card, os setores vendidos, os contratos comerciais e o impacto de fãs, reputação e mídia na praça que recebeu o evento.
+- Rede de expansão: São Paulo inicia como matriz; Campinas e Rio de Janeiro podem ser abertos e evoluídos até o nível 3 mediante caixa, reputação e fãs.
+- Uma franquia ativa altera de forma verificável o alcance projetado, a receita de mídia e a eficiência operacional dos eventos realizados na sua praça.
 
 ## Roadmap
 
-O plano do MVP teve **13 lotes no total**, todos concluídos. Esta versão também entrega as **Evoluções 14 a 17**: temporada mundial, rota de cinturão, legado de campeão, Fight Night 2D aprofundada e produção comercial de eventos. A visão das próximas evoluções está em [FUTURE_VISION.md](FUTURE_VISION.md).
+O plano do MVP teve **13 lotes no total**, todos concluídos. Esta versão também entrega as **Evoluções 14 a 18**: temporada mundial, rota de cinturão, legado de campeão, Fight Night 2D aprofundada, produção comercial e expansão regional. A visão das próximas evoluções está em [FUTURE_VISION.md](FUTURE_VISION.md).
 
 ## Como executar
 
@@ -67,6 +69,7 @@ node scripts/verify.mjs
 node scripts/test-title-route.mjs
 node scripts/test-fight-night.mjs
 node scripts/test-event-commercial.mjs
+node scripts/test-expansion-network.mjs
 ```
 
 O comando garante a presença dos artefatos essenciais da entrega. Os comportamentos centrais são executados diretamente no navegador.

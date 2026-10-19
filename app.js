@@ -70,6 +70,9 @@
   function createEventPlannerState() {
     return { venueId: 'vale-arena', promotionId: 'regional', ticketProfileId: 'balanced', broadcastId: 'regional-feed', activationId: 'local-partner', cardFormatId: 'standard', dateOffset: 3, fighterId: null, activeEvent: null, history: [] };
   }
+  function createExpansionState() {
+    return { selectedMarketId: 'sao-paulo', franchises: { 'sao-paulo': { level: 1, openedWeek: 1 } }, history: [] };
+  }
   function createTrainingCampState() {
     return {
       fighterId: null,
@@ -155,6 +158,11 @@
     { id: 'vale-arena', name: 'Arena Vale', city: 'São Paulo', capacity: 4800, rental: 54000, production: 32000, ticket: 96, badge: 'CASA' },
     { id: 'pavilhao-norte', name: 'Pavilhão Norte', city: 'Campinas', capacity: 7600, rental: 98000, production: 51000, ticket: 118, badge: 'REGIONAL' },
     { id: 'domo-aurora', name: 'Domo Aurora', city: 'Rio de Janeiro', capacity: 11800, rental: 185000, production: 88000, ticket: 145, badge: 'PREMIUM' },
+  ];
+  const expansionMarkets = [
+    { id: 'sao-paulo', city: 'São Paulo', region: 'Sudeste', venueId: 'vale-arena', mark: 'SP', x: 38, y: 63, unlockCost: 0, upgradeCost: 165000, minReputation: 0, minFans: 0, starting: true, copy: 'A sede VALE. Sua estrutura inicial já tem equipe, relacionamento local e acesso à Arena Vale.', audience: 420, media: .05, discount: .04, color: 'gold' },
+    { id: 'campinas', city: 'Campinas', region: 'Interior premium', venueId: 'pavilhao-norte', mark: 'CP', x: 31, y: 56, unlockCost: 145000, upgradeCost: 210000, minReputation: 24, minFans: 2600, copy: 'Uma praça de recorrência e margem: ativa parceiros do interior e cria um segundo calendário regional.', audience: 610, media: .08, discount: .06, color: 'blue' },
+    { id: 'rio', city: 'Rio de Janeiro', region: 'Vitrine nacional', venueId: 'domo-aurora', mark: 'RJ', x: 48, y: 68, unlockCost: 310000, upgradeCost: 360000, minReputation: 42, minFans: 9000, copy: 'A maior vitrine do calendário nacional. Requer marca forte, mas acelera transmissão, hospitalidade e alcance.', audience: 980, media: .13, discount: .08, color: 'red' },
   ];
   const promotionPlans = [
     { id: 'local', name: 'Circuito local', cost: 18000, audience: 320, media: 9000, copy: 'Rádio, mídia de bairro e base de fãs.' },
@@ -294,7 +302,7 @@
 
   function makeSeed() {
     return {
-      schemaVersion: 17,
+      schemaVersion: 18,
       complete: false,
       view: 'home',
       onboardingStep: 1,
@@ -331,6 +339,7 @@
       sponsorship: createSponsorshipState(),
       competitions: createCompetitionState(),
       regionalImpact: {},
+      expansion: createExpansionState(),
     };
   }
 
@@ -338,7 +347,7 @@
     try {
       const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
       if (parsed && parsed.schemaVersion >= 1) {
-        const migrated = { ...makeSeed(), ...parsed, schemaVersion: 17 };
+        const migrated = { ...makeSeed(), ...parsed, schemaVersion: 18 };
         migrated.world = parsed.world ? { ...createWorldState(), ...parsed.world } : createWorldState();
         migrated.world.events = Array.isArray(migrated.world.events) ? migrated.world.events.map((event, index) => ({ ...event, week: Number.isFinite(event.week) ? event.week : index + 2 })) : createWorldState().events;
         migrated.world.inbox = Array.isArray(migrated.world.inbox) ? migrated.world.inbox : structuredClone(createWorldState().inbox);
@@ -359,6 +368,8 @@
         migrated.negotiation = parsed.negotiation ? { ...createNegotiationState(), ...parsed.negotiation } : createNegotiationState();
         migrated.eventPlanner = parsed.eventPlanner ? { ...createEventPlannerState(), ...parsed.eventPlanner, history: Array.isArray(parsed.eventPlanner.history) ? parsed.eventPlanner.history : [] } : createEventPlannerState();
         migrated.regionalImpact = parsed.regionalImpact && typeof parsed.regionalImpact === 'object' ? parsed.regionalImpact : {};
+        const savedExpansion = parsed.expansion || {};
+        migrated.expansion = { ...createExpansionState(), ...savedExpansion, franchises: { ...createExpansionState().franchises, ...(savedExpansion.franchises || {}) }, history: Array.isArray(savedExpansion.history) ? savedExpansion.history : [] };
         migrated.trainingCamp = parsed.trainingCamp ? { ...createTrainingCampState(), ...parsed.trainingCamp, weeklyPlan: Array.isArray(parsed.trainingCamp.weeklyPlan) && parsed.trainingCamp.weeklyPlan.length === 7 ? parsed.trainingCamp.weeklyPlan : createTrainingCampState().weeklyPlan, history: Array.isArray(parsed.trainingCamp.history) ? parsed.trainingCamp.history : [] } : createTrainingCampState();
         migrated.scouting = parsed.scouting ? { ...createScoutingState(), ...parsed.scouting, reports: parsed.scouting.reports && typeof parsed.scouting.reports === 'object' ? parsed.scouting.reports : {}, shortlist: Array.isArray(parsed.scouting.shortlist) ? parsed.scouting.shortlist : [], history: Array.isArray(parsed.scouting.history) ? parsed.scouting.history : [] } : createScoutingState();
         migrated.staffCenter = parsed.staffCenter ? { ...createStaffCenterState(), ...parsed.staffCenter, hiredIds: Array.isArray(parsed.staffCenter.hiredIds) ? parsed.staffCenter.hiredIds : [], history: Array.isArray(parsed.staffCenter.history) ? parsed.staffCenter.history : [] } : createStaffCenterState();
@@ -724,6 +735,26 @@
   function scoutTurnaround() { return Math.max(1, 2 - Math.floor(staffBonus('scouting'))); }
   function selectedVenue() { return eventVenues.find((venue) => venue.id === eventPlanner().venueId) || eventVenues[0]; }
   function selectedPromotion() { return promotionPlans.find((plan) => plan.id === eventPlanner().promotionId) || promotionPlans[1]; }
+  function expansionCenter() { return state.expansion || createExpansionState(); }
+  function expansionMarketById(id) { return expansionMarkets.find((market) => market.id === id); }
+  function marketForVenue(venue) { return expansionMarkets.find((market) => market.venueId === venue?.id) || expansionMarkets[0]; }
+  function marketFranchise(marketOrId) {
+    const id = typeof marketOrId === 'string' ? marketOrId : marketOrId?.id;
+    return expansionCenter().franchises?.[id] || null;
+  }
+  function marketLevel(marketOrId) { return Number(marketFranchise(marketOrId)?.level || 0); }
+  function marketBenefits(marketOrId) {
+    const market = typeof marketOrId === 'string' ? expansionMarketById(marketOrId) : marketOrId;
+    const level = marketLevel(market);
+    if (!market || !level) return { level: 0, audience: 0, media: 0, discount: 0 };
+    return { level, audience: market.audience * level, media: market.media * level, discount: Math.min(.22, market.discount * level) };
+  }
+  function marketInvestment(market) {
+    const level = marketLevel(market);
+    if (!level) return { type: 'abrir', cost: market.unlockCost, nextLevel: 1, eligible: state.reputation >= market.minReputation && state.fans >= market.minFans };
+    const cost = Math.round(market.upgradeCost * (1 + Math.max(0, level - 1) * .38));
+    return { type: 'evoluir', cost, nextLevel: level + 1, eligible: level < 3 && state.reputation >= market.minReputation && state.fans >= market.minFans };
+  }
   function selectedTicketProfile() { return eventTicketProfiles.find((profile) => profile.id === eventPlanner().ticketProfileId) || eventTicketProfiles[1]; }
   function selectedBroadcastPackage() { return eventBroadcastPackages.find((item) => item.id === eventPlanner().broadcastId) || eventBroadcastPackages[0]; }
   function selectedActivationPackage() { return eventActivationPackages.find((item) => item.id === eventPlanner().activationId) || eventActivationPackages[0]; }
@@ -756,24 +787,27 @@
     const broadcast = selectedBroadcastPackage();
     const activation = selectedActivationPackage();
     const cardFormat = selectedCardFormat();
+    const market = marketForVenue(venue);
+    const marketBonus = marketBenefits(market);
     const activeSponsorBonus = sponsorEventBonus();
     const commitment = venue.rental + promotion.cost + broadcast.fee + activation.cost + cardFormat.cost;
-    if (!fighter) return { attendance: 0, gate: 0, media: 0, sponsorBonus: activeSponsorBonus + activation.revenue, activeSponsorBonus, activationRevenue: activation.revenue, operating: venue.production + cardFormat.operating, purse: 0, commitment, totalCost: commitment + venue.production + cardFormat.operating, projected: -(commitment + venue.production + cardFormat.operating) + activeSponsorBonus + activation.revenue, ticketSales: eventTicketSales(0, venue, profile), profile, broadcast, activation, cardFormat, fanProjection: 0, regionalProjection: 0 };
+    if (!fighter) return { attendance: 0, gate: 0, media: 0, sponsorBonus: activeSponsorBonus + activation.revenue, activeSponsorBonus, activationRevenue: activation.revenue, operating: Math.round((venue.production + cardFormat.operating) * (1 - marketBonus.discount)), purse: 0, commitment, totalCost: commitment + venue.production + cardFormat.operating, projected: -(commitment + venue.production + cardFormat.operating) + activeSponsorBonus + activation.revenue, ticketSales: eventTicketSales(0, venue, profile), profile, broadcast, activation, cardFormat, market, marketBonus, fanProjection: 0, regionalProjection: 0 };
     const marketing = staffBonus('marketing');
     const rivalryHeat = rivalryInfluence(fighter);
     const impact = cityImpact(venue.city);
-    const interest = state.fans * .16 + state.reputation * 34 + fighter.rating * 12 + promotion.audience + cardFormat.audience + marketing * 140 + rivalryHeat * 11 + impact.fans * .025;
+    const interest = state.fans * .16 + state.reputation * 34 + fighter.rating * 12 + promotion.audience + cardFormat.audience + marketing * 140 + rivalryHeat * 11 + impact.fans * .025 + marketBonus.audience;
     const attendance = Math.min(venue.capacity, Math.max(600, Math.round(interest * profile.attendanceMultiplier)));
     const ticketSales = eventTicketSales(attendance, venue, profile);
     const gate = ticketSales.reduce((sum, sector) => sum + sector.revenue, 0);
-    const media = promotion.media + broadcast.mediaBonus + Math.round(state.reputation * 330) + Math.round(marketing * 9000) + rivalryHeat * 135;
+    const mediaBase = promotion.media + broadcast.mediaBonus + Math.round(state.reputation * 330) + Math.round(marketing * 9000) + rivalryHeat * 135;
+    const media = Math.round(mediaBase * (1 + marketBonus.media));
     const purse = 26000 + fighter.rating * 440;
-    const operating = venue.production + cardFormat.operating + Math.round(attendance * 7.5);
+    const operating = Math.round((venue.production + cardFormat.operating + Math.round(attendance * 7.5)) * (1 - marketBonus.discount));
     const sponsorBonus = activeSponsorBonus + activation.revenue;
     const totalCost = commitment + operating;
     const fanProjection = Math.round((attendance * .08 + broadcast.fanBonus + activation.fanBonus) * profile.fanMultiplier);
-    const regionalProjection = Math.round(attendance / 500 + broadcast.fanBonus / 70 + activation.reputation * 3);
-    return { attendance, gate, media, sponsorBonus, activeSponsorBonus, activationRevenue: activation.revenue, operating, purse, commitment, totalCost, projected: gate + media + sponsorBonus - totalCost + purse, ticketSales, profile, broadcast, activation, cardFormat, fanProjection, regionalProjection };
+    const regionalProjection = Math.round(attendance / 500 + broadcast.fanBonus / 70 + activation.reputation * 3 + marketBonus.level * 2);
+    return { attendance, gate, media, sponsorBonus, activeSponsorBonus, activationRevenue: activation.revenue, operating, purse, commitment, totalCost, projected: gate + media + sponsorBonus - totalCost + purse, ticketSales, profile, broadcast, activation, cardFormat, market, marketBonus, fanProjection, regionalProjection };
   }
   function eventStatusCopy(event) {
     if (!event) return 'Configure seu primeiro card autoral.';
@@ -931,7 +965,7 @@
     return `<header class="topbar"><div class="manager"><div class="manager-avatar">♛</div><div><div class="overline">Gestor da academia</div><strong>${escapeHTML(state.draft.managerName || 'Novo empresário')}</strong></div></div><div class="resources"><div class="resource cash"><div class="resource-label">💵 Caixa disponível</div><strong>${money(state.cash)}</strong></div><div class="resource"><div class="resource-label">♛ Reputação</div><strong>${state.reputation}</strong></div><div class="resource fans"><div class="resource-label">♟ Fãs</div><strong>${state.fans.toLocaleString('pt-BR')}</strong></div></div><div class="week-chip">SEMANA ${state.week}<small>${state.date}</small></div></header>`;
   }
   function sideBar() {
-    return `<aside class="sidebar"><div class="brand"><span class="brand-mark">V</span><div><div class="brand-name">VALE</div><div class="brand-sub">Fight Manager</div></div></div><nav class="nav" aria-label="Módulos principais">${navButton('home', '⌂', 'Central')}${navButton('roster', '♟', 'Lutadores')}${navButton('scouting', '⌕', 'Prospecção')}${navButton('training', '✦', 'Camp')}${navButton('staff', '◌', 'Equipe')}${navButton('negotiation', '♢', 'Negociar')}${navButton('competitions', '♛', 'Competições')}${navButton('events', '▦', 'Eventos')}${navButton('sponsors', '✧', 'Marcas')}${navButton('fight', '⚑', 'Fight Night')}${navButton('rankings', '♜', 'Rankings')}${navButton('world', '◉', 'Mundo')}${navButton('academy', '⌂', 'Academia')}${navButton('finance', '▥', 'Finanças')}${navButton('saves', '▣', 'Saves')}</nav><div class="sidebar-bottom"><strong>EVOLUÇÃO 15</strong>Defesas de título, unificação e legado de campeão</div></aside>`;
+    return `<aside class="sidebar"><div class="brand"><span class="brand-mark">V</span><div><div class="brand-name">VALE</div><div class="brand-sub">Fight Manager</div></div></div><nav class="nav" aria-label="Módulos principais">${navButton('home', '⌂', 'Central')}${navButton('roster', '♟', 'Lutadores')}${navButton('scouting', '⌕', 'Prospecção')}${navButton('training', '✦', 'Camp')}${navButton('staff', '◌', 'Equipe')}${navButton('negotiation', '♢', 'Negociar')}${navButton('competitions', '♛', 'Competições')}${navButton('events', '▦', 'Eventos')}${navButton('expansion', '◫', 'Expansão')}${navButton('sponsors', '✧', 'Marcas')}${navButton('fight', '⚑', 'Fight Night')}${navButton('rankings', '♜', 'Rankings')}${navButton('world', '◉', 'Mundo')}${navButton('academy', '⌂', 'Academia')}${navButton('finance', '▥', 'Finanças')}${navButton('saves', '▣', 'Saves')}</nav><div class="sidebar-bottom"><strong>EVOLUÇÃO 18</strong>Praças, franquias e expansão regional</div></aside>`;
   }
   function statCard(label, value, note, color = '') { return `<article class="card stat-card"><span class="stat-label">${label}</span><strong style="${color ? `color:${color}` : ''}">${value}</strong><span class="delta">${note}</span></article>`; }
   function regionalOpponent(fighter) {
@@ -1268,6 +1302,29 @@
     const cardRows = card.map((match) => `<div class="show-card-row ${match.main ? 'main' : ''}"><span>${escapeHTML(match.slot)}</span><div><strong>${countryFlag(match.leftCountry)} ${escapeHTML(match.left)}</strong><small>${escapeHTML(match.division)}</small></div><b>VS</b><div><strong>${countryFlag(match.rightCountry)} ${escapeHTML(match.right)}</strong><small>${escapeHTML(match.division)}</small></div></div>`).join('');
     return `<section class="content event-page event-commercial-page"><div class="page-heading"><div><div class="eyebrow">VALE LIVE · PRODUÇÃO COMERCIAL</div><h1>Todo show<br><span class="text-gold">deixa marca.</span></h1><p class="page-copy">Monte o card, venda cada setor da arena, negocie a distribuição e transforme uma luta em crescimento regional mensurável.</p></div><div class="event-impact-pill"><span>IMPACTO EM ${escapeHTML(venue.city).toUpperCase()}</span><strong>${impact.shows || 0} shows · +${impact.fans || 0} fãs</strong><small>${impact.reputation || 0} pontos de presença regional</small></div></div>${activePanel}<section class="event-commercial-layout ${locked ? 'is-locked' : ''}"><article class="card commercial-builder"><div class="card-title"><span>01 · Praça & audiência</span><small>${locked ? 'produção travada' : 'defina a casa do show'}</small></div><div class="event-arena-visual"><div><div class="eyebrow">VALE EVENTS · ${escapeHTML(venue.badge)}</div><h2>${escapeHTML(venue.name)}</h2><p>${escapeHTML(venue.city)} · ${venue.capacity.toLocaleString('pt-BR')} lugares · ${impact.shows || 0} shows anteriores</p></div><span>${venue.badge}</span></div><div class="event-body"><div class="event-section-label">Escolha a praça</div><div class="venue-grid">${eventVenues.map((option) => `<button class="venue-choice ${venue.id === option.id ? 'selected' : ''}" data-action="select-event-venue" data-id="${option.id}" ${disabled}><strong>${escapeHTML(option.name)}</strong><small>${escapeHTML(option.city)} · ${option.capacity.toLocaleString('pt-BR')} pessoas</small><b>${money(option.rental)}</b></button>`).join('')}</div><div class="event-section-label">Janela de realização</div><div class="date-choice-row">${[2, 3, 4, 5].map((offset) => `<button class="date-choice ${planner.dateOffset === offset ? 'selected' : ''}" data-action="select-event-date" data-offset="${offset}" ${disabled}><strong>S${state.week + offset}</strong><small>em ${offset} semanas</small></button>`).join('')}</div><div class="event-section-label">Estratégia de ingressos</div><div class="commercial-option-grid ticket-profile-grid">${eventTicketProfiles.map((item) => optionButton(item, profile.id === item.id, 'select-event-ticket-profile', `<b>${item.priceMultiplier < 1 ? 'ACESSÍVEL' : item.priceMultiplier > 1 ? 'PREMIUM' : 'MIX'}</b>`)).join('')}</div><div class="ticket-sector-board">${estimate.ticketSales.map((sector) => `<div><span>${escapeHTML(sector.name)}</span><strong>${sector.sold.toLocaleString('pt-BR')}</strong><small>${money(sector.price)} · ${money(sector.revenue)}</small></div>`).join('')}</div></div></article><article class="card commercial-builder commercial-production"><div class="card-title"><span>02 · Card & distribuição</span><small>o produto que chega ao público</small></div><div class="event-body"><div class="event-section-label">Atleta da luta principal</div>${fighterOptions}<div class="event-section-label">Escala do card</div><div class="commercial-option-grid">${eventCardFormats.map((item) => optionButton(item, cardFormat.id === item.id, 'select-event-card-format', `<b>${item.bouts} LUTAS</b>`)).join('')}</div><div class="show-card-list">${cardRows}</div><div class="event-section-label">Campanha & distribuição</div><div class="promotion-grid">${promotionPlans.map((item) => `<button class="promotion-choice ${promotion.id === item.id ? 'selected' : ''}" data-action="select-event-promotion" data-id="${item.id}" ${disabled}><span>${item.id === 'broadcast' ? '◉' : item.id === 'regional' ? '◈' : '◇'}</span><div><strong>${escapeHTML(item.name)}</strong><small>${escapeHTML(item.copy)}</small></div><b>${money(item.cost)}</b></button>`).join('')}</div><div class="commercial-option-grid">${eventBroadcastPackages.map((item) => optionButton(item, broadcast.id === item.id, 'select-event-broadcast', `<b>${money(item.fee)}</b>`)).join('')}</div></div></article><aside class="event-sidebar commercial-sidebar"><article class="card event-projection"><div class="card-title"><span>03 · Receita projetada</span><small>modelo persistente</small></div><div class="event-projection-grid"><div><small>PÚBLICO</small><strong>${estimate.attendance.toLocaleString('pt-BR')}</strong><span>de ${venue.capacity.toLocaleString('pt-BR')}</span></div><div><small>BILHETERIA</small><strong>${money(estimate.gate)}</strong><span>3 setores de venda</span></div><div><small>DISTRIBUIÇÃO</small><strong>${money(estimate.media)}</strong><span>${escapeHTML(broadcast.name)}</span></div><div><small>MARCAS</small><strong>${money(estimate.sponsorBonus)}</strong><span>parceiros + ativação</span></div><div><small>OPERAÇÃO</small><strong class="text-red">${money(estimate.operating)}</strong><span>produção no dia</span></div></div><div class="event-profit"><span>Resultado estimado</span><strong class="${estimate.projected >= 0 ? 'text-green' : 'text-red'}">${estimate.projected >= 0 ? '+' : '−'}${money(Math.abs(estimate.projected))}</strong><small>inclui bolsa, mídia, card e receitas comerciais</small></div><button class="button ${fighter && !locked ? '' : 'secondary'}" data-action="plan-event" ${!fighter || locked ? 'disabled' : ''}>CONFIRMAR · ${money(estimate.commitment)}</button><p class="event-disclaimer">Reserva, card, campanha, distribuição e ativação são contratados agora. Bilheteria, mídia e marcas entram no caixa após a luta principal.</p></article><article class="card commercial-activation"><div class="card-title"><span>04 · Patrocínio do show</span><small>contrapartida comercial</small></div><div class="activation-list">${eventActivationPackages.map((item) => optionButton(item, activation.id === item.id, 'select-event-activation', `<b>+${money(item.revenue)}</b>`)).join('')}</div></article><article class="card event-history"><div class="card-title"><span>Shows concluídos</span><small>${planner.history.length} registro(s)</small></div>${history}</article></aside></section></section>`;
   }
+  function expansionView() {
+    const center = expansionCenter();
+    const selected = expansionMarketById(center.selectedMarketId) || expansionMarkets[0];
+    const franchise = marketFranchise(selected);
+    const benefits = marketBenefits(selected);
+    const investment = marketInvestment(selected);
+    const impact = cityImpact(selected.city);
+    const openedCount = expansionMarkets.filter((market) => marketLevel(market)).length;
+    const totalLevel = expansionMarkets.reduce((sum, market) => sum + marketLevel(market), 0);
+    const history = center.history.length ? center.history.slice(0, 4).map((entry) => `<div class="expansion-history-row"><span>S${entry.week}</span><div><strong>${escapeHTML(entry.title)}</strong><small>${escapeHTML(entry.copy)}</small></div></div>`).join('') : '<div class="event-empty">Sua primeira decisão de expansão aparecerá aqui.</div>';
+    const cards = expansionMarkets.map((market) => {
+      const level = marketLevel(market);
+      const requirement = marketInvestment(market);
+      const local = cityImpact(market.city);
+      const isSelected = market.id === selected.id;
+      const stateLabel = level ? `BASE NÍVEL ${level}` : requirement.eligible ? 'PRONTA PARA ABRIR' : 'REQUISITOS PENDENTES';
+      return `<button class="market-card ${market.color} ${isSelected ? 'selected' : ''} ${level ? 'opened' : ''}" data-action="select-expansion-market" data-id="${market.id}"><div class="market-card-head"><span>${escapeHTML(market.mark)}</span><small>${escapeHTML(market.region)}</small><b>${stateLabel}</b></div><h3>${escapeHTML(market.city)}</h3><p>${level ? `Nível ${level} · ${local.shows || 0} evento(s) produzido(s)` : `Exige REP. ${market.minReputation} · ${market.minFans.toLocaleString('pt-BR')} fãs`}</p><div class="market-card-footer"><span>+${market.audience * Math.max(1, level || 1)} audiência</span><strong>${level ? 'ATIVA' : money(requirement.cost)}</strong></div></button>`;
+    }).join('');
+    const eligibility = investment.eligible && state.cash >= investment.cost && investment.nextLevel <= 3;
+    const actionLabel = investment.nextLevel > 3 ? 'MERCADO MAXIMIZADO' : investment.type === 'abrir' ? `ABRIR BASE · ${money(investment.cost)}` : `EVOLUIR PARA NÍVEL ${investment.nextLevel} · ${money(investment.cost)}`;
+    const requirements = [`Reputação ${state.reputation}/${selected.minReputation}`, `Fãs ${state.fans.toLocaleString('pt-BR')}/${selected.minFans.toLocaleString('pt-BR')}`, `Caixa ${money(state.cash)}`];
+    return `<section class="content expansion-page"><section class="expansion-hero card"><div class="expansion-hero-grid"></div><div class="expansion-hero-copy"><span class="eyebrow">VALE EXPANSION DESK · REDE DE PRAÇAS</span><h1>Construa uma<br><span class="text-gold">casa em cada cidade.</span></h1><p>Abra franquias, aumente sua presença local e converta o histórico de eventos em vantagem operacional. A expansão altera projeções reais da sua próxima produção.</p><div class="expansion-stat-row"><span><b>${openedCount}</b> base(s) ativa(s)</span><span><b>${totalLevel}</b> nível(is) de rede</span><span><b>${Object.values(state.regionalImpact).reduce((sum, item) => sum + (item.shows || 0), 0)}</b> shows próprios</span></div></div><div class="expansion-map-display"><div class="expansion-map-glow"></div><div class="expansion-map-lines"></div>${expansionMarkets.map((market) => `<button class="expansion-node ${market.color} ${market.id === selected.id ? 'selected' : ''} ${marketLevel(market) ? 'opened' : ''}" style="--x:${market.x};--y:${market.y}" data-action="select-expansion-market" data-id="${market.id}"><b>${escapeHTML(market.mark)}</b><small>${escapeHTML(market.city)}</small></button>`).join('')}<div class="expansion-map-title">BRASIL<br><span>VALE TERRITORY</span></div></div></section><section class="market-card-grid">${cards}</section><section class="expansion-detail-grid"><article class="card market-command"><div class="market-command-top"><div><span class="eyebrow">MERCADO SELECIONADO · ${escapeHTML(selected.region).toUpperCase()}</span><h2>${escapeHTML(selected.city)}</h2><p>${escapeHTML(selected.copy)}</p></div><div class="market-level-badge"><span>NÍVEL</span><strong>${benefits.level || '—'}</strong><small>${franchise ? 'franquia ativa' : 'mercado fechado'}</small></div></div><div class="market-benefit-grid"><div><span>ALCANCE</span><strong>+${benefits.audience.toLocaleString('pt-BR')}</strong><small>pessoas na projeção</small></div><div><span>MÍDIA</span><strong>+${Math.round(benefits.media * 100)}%</strong><small>na receita de distribuição</small></div><div><span>EFICIÊNCIA</span><strong>−${Math.round(benefits.discount * 100)}%</strong><small>custo operacional do show</small></div><div><span>HISTÓRICO</span><strong>${impact.shows || 0}</strong><small>eventos na praça</small></div></div><div class="market-requirements">${requirements.map((entry, index) => `<span class="${index === 0 ? state.reputation >= selected.minReputation ? 'met' : '' : index === 1 ? state.fans >= selected.minFans ? 'met' : '' : state.cash >= investment.cost ? 'met' : ''}">${entry}</span>`).join('')}</div><div class="market-command-actions"><button class="button ${eligibility ? '' : 'secondary'}" data-action="invest-expansion-market" data-id="${selected.id}" ${eligibility ? '' : 'disabled'}>${actionLabel}</button><button class="button secondary" data-action="open-market-events" data-id="${selected.id}">PRODUZIR NESTA PRAÇA</button></div><p class="event-disclaimer">Cada nível acumula alcance, mídia e economia na cidade. Máximo: nível 3 por mercado.</p></article><aside class="expansion-side"><article class="card"><div class="card-title"><span>Rede ativa</span><small>benefícios no calendário</small></div><div class="network-summary">${expansionMarkets.map((market) => { const level = marketLevel(market); const bonus = marketBenefits(market); return `<div class="network-summary-row ${level ? 'active' : ''}"><span>${escapeHTML(market.mark)}</span><div><strong>${escapeHTML(market.city)}</strong><small>${level ? `Nível ${level} · +${bonus.audience} alcance` : 'mercado ainda não aberto'}</small></div><b>${level ? `+${Math.round(bonus.media * 100)}%` : '—'}</b></div>`; }).join('')}</div></article><article class="card expansion-history"><div class="card-title"><span>Decisões de expansão</span><small>${center.history.length} registro(s)</small></div>${history}</article></aside></section></section>`;
+  }
   function chartBars() {
     const incomes = [48, 56, 61, 55, 68, 73, 77, 84];
     const expenses = [22, 25, 29, 27, 34, 31, 38, 36];
@@ -1295,6 +1352,7 @@
     if (state.view === 'roster') view = rosterView();
     if (state.view === 'negotiation') view = negotiationView();
     if (state.view === 'events') view = eventPlannerViewPremium();
+    if (state.view === 'expansion') view = expansionView();
     if (state.view === 'fight') view = fightViewPremium();
     if (state.view === 'rankings') view = rankingsView();
     if (state.view === 'academy') view = academyView();
@@ -1625,6 +1683,37 @@
     const rival = openRivalries().find((entry) => entry.id === competition.opponent.id);
     if (rival) rival.heat = Math.max(0, Math.min(100, rival.heat + (won ? 18 : 12)));
     addMessage(`${competition.name}: ${fighter.name} ${won ? 'transformou o convite em vitória' : 'encerrou a participação'} e deixou uma nova marca no circuito.`);
+  }
+  function selectExpansionMarket(id) {
+    if (!expansionMarketById(id)) return;
+    state.expansion.selectedMarketId = id;
+    persist(); render();
+  }
+  function investExpansionMarket(id) {
+    const market = expansionMarketById(id);
+    if (!market) return;
+    const center = expansionCenter();
+    const investment = marketInvestment(market);
+    if (investment.nextLevel > 3) { toast('Este mercado já está no nível máximo.'); return; }
+    if (!investment.eligible) { toast('Sua reputação ou base de fãs ainda não atende aos requisitos desta praça.'); return; }
+    if (state.cash < investment.cost) { toast('Caixa insuficiente para concluir este investimento de expansão.'); return; }
+    state.cash -= investment.cost;
+    const prior = marketFranchise(market);
+    center.franchises[market.id] = { level: investment.nextLevel, openedWeek: prior?.openedWeek || state.week, upgradedWeek: state.week };
+    const title = investment.type === 'abrir' ? `Base aberta: ${market.city}` : `Base evoluída: ${market.city} · Nível ${investment.nextLevel}`;
+    const copy = investment.type === 'abrir' ? `${market.city} entrou na rede VALE com presença comercial e equipe local.` : `${market.city} recebeu nova infraestrutura comercial e passa a render mais em cada evento.`;
+    center.history.unshift({ week: state.week, title, copy });
+    center.history = center.history.slice(0, 8);
+    addLedger(title, `Expansão regional · ${market.region}`, -investment.cost, 'expense');
+    addMessage(copy);
+    persist(); render(); toast(investment.type === 'abrir' ? 'Franquia inaugurada. Os próximos eventos já usam o novo bônus.' : 'Base evoluída. A nova eficiência já vale para a próxima produção.');
+  }
+  function openMarketEvents(id) {
+    const market = expansionMarketById(id);
+    if (!market) return;
+    state.eventPlanner.venueId = market.venueId;
+    state.view = 'events';
+    persist(); render();
   }
   function selectEventVenue(id) {
     if (!eventVenues.some((venue) => venue.id === id) || eventPlanner().activeEvent?.status === 'planned' || eventPlanner().activeEvent?.status === 'ready' || eventPlanner().activeEvent?.status === 'live') return;
@@ -2191,6 +2280,9 @@
       if (action === 'adjust-offer') adjustOffer(button.dataset.field, Number(button.dataset.delta));
       if (action === 'reset-offer') resetOffer();
       if (action === 'submit-offer') submitOffer();
+      if (action === 'select-expansion-market') selectExpansionMarket(button.dataset.id);
+      if (action === 'invest-expansion-market') investExpansionMarket(button.dataset.id);
+      if (action === 'open-market-events') openMarketEvents(button.dataset.id);
       if (action === 'select-event-venue') selectEventVenue(button.dataset.id);
       if (action === 'select-event-promotion') selectEventPromotion(button.dataset.id);
       if (action === 'select-event-ticket-profile') selectEventTicketProfile(button.dataset.id);
