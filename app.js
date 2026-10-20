@@ -6,6 +6,7 @@
   const STORAGE_KEY = 'vale-fight-manager-career-v1';
   const SAVE_SLOT_STORAGE_KEY = 'vale-fight-manager-save-slots-v1';
   let fightAutomationTimer = null;
+  let audioContext = null;
   const app = document.querySelector('#app');
   const toastRegion = document.querySelector('#toast-region');
   const difficultyProfiles = {
@@ -97,6 +98,9 @@
   }
   function createCareerArchiveState() {
     return { currentSeason: 1, startWeek: 1, lastArchivedWeek: null, milestones: [], archives: [], importedAt: null, lastExportedAt: null };
+  }
+  function createBroadcastSettings() {
+    return { audioEnabled: false, volume: .32, captions: true, reducedMotion: false, camera: 'broadcast' };
   }
   const campSessions = {
     striking: { label: 'Striking técnico', icon: '✦', copy: 'Precisão, combinações e leitura de distância.', gains: { striking: 2, defense: 1 }, fatigue: 9, camp: 6, facility: 'ring' },
@@ -305,7 +309,7 @@
 
   function makeSeed() {
     return {
-      schemaVersion: 19,
+      schemaVersion: 20,
       complete: false,
       view: 'home',
       onboardingStep: 1,
@@ -344,6 +348,7 @@
       regionalImpact: {},
       expansion: createExpansionState(),
       careerArchive: createCareerArchiveState(),
+      broadcast: createBroadcastSettings(),
     };
   }
 
@@ -351,7 +356,7 @@
     try {
       const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
       if (parsed && parsed.schemaVersion >= 1) {
-        const migrated = { ...makeSeed(), ...parsed, schemaVersion: 19 };
+        const migrated = { ...makeSeed(), ...parsed, schemaVersion: 20 };
         migrated.world = parsed.world ? { ...createWorldState(), ...parsed.world } : createWorldState();
         migrated.world.events = Array.isArray(migrated.world.events) ? migrated.world.events.map((event, index) => ({ ...event, week: Number.isFinite(event.week) ? event.week : index + 2 })) : createWorldState().events;
         migrated.world.inbox = Array.isArray(migrated.world.inbox) ? migrated.world.inbox : structuredClone(createWorldState().inbox);
@@ -376,6 +381,7 @@
         migrated.expansion = { ...createExpansionState(), ...savedExpansion, franchises: { ...createExpansionState().franchises, ...(savedExpansion.franchises || {}) }, history: Array.isArray(savedExpansion.history) ? savedExpansion.history : [] };
         const savedCareerArchive = parsed.careerArchive || {};
         migrated.careerArchive = { ...createCareerArchiveState(), ...savedCareerArchive, milestones: Array.isArray(savedCareerArchive.milestones) ? savedCareerArchive.milestones : [], archives: Array.isArray(savedCareerArchive.archives) ? savedCareerArchive.archives : [] };
+        migrated.broadcast = { ...createBroadcastSettings(), ...(parsed.broadcast || {}) };
         migrated.trainingCamp = parsed.trainingCamp ? { ...createTrainingCampState(), ...parsed.trainingCamp, weeklyPlan: Array.isArray(parsed.trainingCamp.weeklyPlan) && parsed.trainingCamp.weeklyPlan.length === 7 ? parsed.trainingCamp.weeklyPlan : createTrainingCampState().weeklyPlan, history: Array.isArray(parsed.trainingCamp.history) ? parsed.trainingCamp.history : [] } : createTrainingCampState();
         migrated.scouting = parsed.scouting ? { ...createScoutingState(), ...parsed.scouting, reports: parsed.scouting.reports && typeof parsed.scouting.reports === 'object' ? parsed.scouting.reports : {}, shortlist: Array.isArray(parsed.scouting.shortlist) ? parsed.scouting.shortlist : [], history: Array.isArray(parsed.scouting.history) ? parsed.scouting.history : [] } : createScoutingState();
         migrated.staffCenter = parsed.staffCenter ? { ...createStaffCenterState(), ...parsed.staffCenter, hiredIds: Array.isArray(parsed.staffCenter.hiredIds) ? parsed.staffCenter.hiredIds : [], history: Array.isArray(parsed.staffCenter.history) ? parsed.staffCenter.history : [] } : createStaffCenterState();
@@ -1022,6 +1028,86 @@
     };
     reader.readAsText(file);
   }
+  function broadcastSettings() { return state.broadcast || (state.broadcast = createBroadcastSettings()); }
+  function broadcastNarration(fight) {
+    const settings = broadcastSettings();
+    if (!settings.captions) return 'LEGENDAS DA TRANSMISSÃO DESATIVADAS';
+    if (fight.status === 'complete') return fight.result?.won ? 'A ARENA EXPLODE: VITÓRIA PARA A VALE.' : 'RESULTADO OFICIAL CONFIRMADO. A CARREIRA CONTINUA.';
+    if (fight.status === 'interval') return `FIM DO ROUND ${Math.max(1, fight.round - 1)}. O CORNER REAVALIA A ESTRATÉGIA.`;
+    if (fight.status === 'active' && fight.lastImpact) return fight.lastImpact.player ? `IMPACTO VALE: ${fight.lastImpact.label.toUpperCase()} EM ${fight.lastImpact.position.toUpperCase()}.` : `RESPOSTA DO RIVAL: ${fight.lastImpact.label.toUpperCase()} NA LEITURA DA ARENA.`;
+    if (fight.status === 'active') return 'A CÂMERA FECHA. O COMBATE ESTÁ EM ANDAMENTO.';
+    return 'ARENA EM SILÊNCIO. O SINO VAI DEFINIR O TOM DA NOITE.';
+  }
+  function resolveAudioContext() {
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return null;
+    if (!audioContext) audioContext = new Context();
+    if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+    return audioContext;
+  }
+  function broadcastTone(context, frequency, start, duration, gain, type = 'sine') {
+    const oscillator = context.createOscillator();
+    const volume = context.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, start);
+    volume.gain.setValueAtTime(0.0001, start);
+    volume.gain.exponentialRampToValueAtTime(Math.max(.0001, gain), start + .012);
+    volume.gain.exponentialRampToValueAtTime(.0001, start + duration);
+    oscillator.connect(volume).connect(context.destination);
+    oscillator.start(start);
+    oscillator.stop(start + duration + .03);
+  }
+  function broadcastCrowd(context, start, duration, gain) {
+    const buffer = context.createBuffer(1, Math.max(1, Math.floor(context.sampleRate * duration)), context.sampleRate);
+    const values = buffer.getChannelData(0);
+    for (let index = 0; index < values.length; index += 1) values[index] = (Math.random() * 2 - 1) * (1 - index / values.length);
+    const source = context.createBufferSource();
+    const filter = context.createBiquadFilter();
+    const volume = context.createGain();
+    filter.type = 'bandpass'; filter.frequency.value = 780; filter.Q.value = .55;
+    volume.gain.setValueAtTime(.0001, start);
+    volume.gain.exponentialRampToValueAtTime(Math.max(.0001, gain), start + .08);
+    volume.gain.exponentialRampToValueAtTime(.0001, start + duration);
+    source.buffer = buffer;
+    source.connect(filter).connect(volume).connect(context.destination);
+    source.start(start); source.stop(start + duration + .04);
+  }
+  function playBroadcastCue(kind = 'impact', intensity = 1) {
+    const settings = broadcastSettings();
+    if (!settings.audioEnabled) return;
+    const context = resolveAudioContext();
+    if (!context) return;
+    const now = context.currentTime + .01;
+    const volume = settings.volume * Math.min(1, Math.max(.25, intensity));
+    if (kind === 'opening') { broadcastTone(context, 1046, now, .16, volume, 'triangle'); broadcastTone(context, 1568, now + .17, .28, volume * .9, 'triangle'); broadcastCrowd(context, now + .08, .55, volume * .35); }
+    else if (kind === 'round') { broadcastTone(context, 980, now, .12, volume, 'square'); broadcastTone(context, 980, now + .2, .16, volume, 'square'); }
+    else if (kind === 'finish') { broadcastTone(context, 1648, now, .18, volume, 'sawtooth'); broadcastTone(context, 1234, now + .18, .34, volume, 'triangle'); broadcastCrowd(context, now + .05, .8, volume * .5); }
+    else if (kind === 'confirm') broadcastTone(context, 740, now, .12, volume, 'triangle');
+    else broadcastTone(context, 155, now, .075, volume * .65, 'square');
+  }
+  function setBroadcastAudio() {
+    const settings = broadcastSettings();
+    settings.audioEnabled = !settings.audioEnabled;
+    if (settings.audioEnabled) playBroadcastCue('confirm');
+    persist(); render(); toast(settings.audioEnabled ? 'Som de arena ativado. Ajuste o volume no painel de transmissão.' : 'Som de arena desativado.');
+  }
+  function setBroadcastVolume(value) {
+    const settings = broadcastSettings();
+    settings.volume = Math.max(.12, Math.min(.62, Number(value) || .32));
+    if (settings.audioEnabled) playBroadcastCue('confirm');
+    persist(); render(); toast(`Volume da arena em ${Math.round(settings.volume * 100)}%.`);
+  }
+  function setBroadcastCamera(camera) {
+    if (!['broadcast', 'cinema', 'tactical'].includes(camera)) return;
+    broadcastSettings().camera = camera;
+    persist(); render(); toast(`Câmera ${camera === 'cinema' ? 'cinematográfica' : camera === 'tactical' ? 'tática' : 'de transmissão'} selecionada.`);
+  }
+  function toggleBroadcastSetting(setting) {
+    const settings = broadcastSettings();
+    if (!['captions', 'reducedMotion'].includes(setting)) return;
+    settings[setting] = !settings[setting];
+    persist(); render(); toast(setting === 'captions' ? (settings.captions ? 'Legendas ativadas.' : 'Legendas desativadas.') : (settings.reducedMotion ? 'Movimento reduzido ativado.' : 'Movimento reduzido desativado.'));
+  }
   function toast(message) {
     const element = document.createElement('div');
     element.className = 'toast';
@@ -1283,12 +1369,27 @@
   function fightStrategyOptions(fight) {
     return `<div class="corner-strategy-grid">${Object.entries(fightTactics).map(([key, tactic]) => `<button class="corner-strategy ${fight.cornerStrategy === key ? 'selected' : ''}" data-action="set-fight-strategy" data-tactic="${key}"><span>${tactic.icon}</span><strong>${tactic.label}</strong><small>${tactic.copy}</small></button>`).join('')}</div>`;
   }
-  function premiumFightArena(fight, fighter, opponent) {
+  function premiumFightArenaLegacy(fight, fighter, opponent) {
     const position = fightPositionMeta(fight);
     const announcement = fight.status === 'interval' ? `FIM DO ROUND ${Math.max(1, fight.round - 1)}` : fight.status === 'active' ? `ROUND ${fight.round}` : fight.status === 'complete' ? (fight.result?.won ? 'VITÓRIA VALE' : 'RESULTADO OFICIAL') : 'FIGHT NIGHT';
     const liveNote = fight.status === 'active' ? `SIMULAÇÃO AO VIVO · TROCA ${Math.min(fight.exchangesPerRound, (fight.exchanges % fight.exchangesPerRound) + 1)} DE ${fight.exchangesPerRound}` : fight.status === 'interval' ? 'INTERVALO · O CORNER PODE AJUSTAR A ESTRATÉGIA' : 'ARENA PRONTA PARA O SINO';
     const critical = (fight.playerHealth ?? 100) <= 30 ? '<span class="fight-critical">ATLETA EM RISCO</span>' : '';
     return `<section class="premium-fight-arena ${fight.status} position-${fight.position || 'long-range'}" style="--player-x:${position.player[0]}%;--player-y:${position.player[1]}%;--opponent-x:${position.opponent[0]}%;--opponent-y:${position.opponent[1]}%"><div class="fight-broadcast-bar"><span>VALE GLOBAL FEED</span><strong>${escapeHTML(liveNote)}</strong><span>${fighter.discipline.toUpperCase()}</span></div><div class="round-announcement"><span>${escapeHTML(announcement)}</span><small>${fight.status === 'active' ? `${fightClock(fight)} RESTANTES · O COMBATE AVANÇA AUTOMATICAMENTE` : fight.status === 'interval' ? 'DECISÃO DE CORNER DISPONÍVEL' : 'PRONTO PARA COMEÇAR'}</small></div><div class="octagon-topdown"><div class="octagon-grid"></div><div class="arena-position-read ${fight.positionOwner || 'neutral'}"><span>LEITURA TÁTICA</span><strong>${position.label}</strong><small>${position.copy}</small></div><div class="fight-token player-token ${fight.status === 'active' ? 'moving' : ''}"><i></i><span>${fighterAvatar(fighter, 'arena-avatar')}</span><b>VALE</b></div><div class="fight-token opponent-token ${fight.status === 'active' ? 'moving' : ''}"><i></i><span>${fighterAvatar(opponent, 'arena-avatar')}</span><b>RIVAL</b></div><div class="fight-clash ${fight.status === 'active' ? 'live' : ''}">✦</div></div><div class="premium-combatant-bars">${fightCombatant(fighter, 'player', fight.playerHealth ?? 100, fight.playerStamina ?? 100)}<div class="fight-center-status"><b>${fight.status === 'active' ? fightClock(fight) : fight.status === 'interval' ? 'INTERVALO' : 'PRÉ-LUTA'}</b><span>${fight.momentum > 14 ? 'VALE PRESSIONA' : fight.momentum < -14 ? 'RIVAL PRESSIONA' : 'LUTA EQUILIBRADA'}</span>${critical}</div>${fightCombatant(opponent, 'opponent', fight.opponentHealth ?? 100, fight.opponentStamina ?? 100)}</div></section>`;
+  }
+  function broadcastControlMarkup(fight) {
+    const settings = broadcastSettings();
+    const volumes = [{ id: .18, label: 'BAIXO' }, { id: .32, label: 'MÉDIO' }, { id: .52, label: 'ALTO' }];
+    const cameras = [{ id: 'broadcast', label: 'TRANSMISSÃO' }, { id: 'cinema', label: 'CINEMA' }, { id: 'tactical', label: 'TÁTICA' }];
+    return `<section class="broadcast-director card"><div class="broadcast-director-title"><div><span class="eyebrow">DIREÇÃO DE TRANSMISSÃO</span><strong>Feed de arena</strong></div><span class="broadcast-live-state ${settings.audioEnabled ? 'on' : ''}">${settings.audioEnabled ? '● SOM ATIVO' : '○ SOM DESATIVADO'}</span></div><div class="broadcast-controls"><div class="broadcast-control"><span>ÁUDIO PROCEDURAL</span><button class="button ${settings.audioEnabled ? '' : 'secondary'}" data-action="toggle-broadcast-audio">${settings.audioEnabled ? 'SOM ATIVO' : 'ATIVAR SOM'}</button></div><div class="broadcast-control"><span>VOLUME</span><div class="broadcast-option-row">${volumes.map((item) => `<button class="broadcast-option ${Math.abs(settings.volume - item.id) < .08 ? 'selected' : ''}" data-action="set-broadcast-volume" data-volume="${item.id}">${item.label}</button>`).join('')}</div></div><div class="broadcast-control"><span>CÂMERA</span><div class="broadcast-option-row">${cameras.map((item) => `<button class="broadcast-option ${settings.camera === item.id ? 'selected' : ''}" data-action="set-broadcast-camera" data-camera="${item.id}">${item.label}</button>`).join('')}</div></div><div class="broadcast-control broadcast-toggles"><button class="broadcast-toggle ${settings.captions ? 'selected' : ''}" data-action="toggle-broadcast-setting" data-setting="captions">CC ${settings.captions ? 'LIGADO' : 'DESLIGADO'}</button><button class="broadcast-toggle ${settings.reducedMotion ? 'selected' : ''}" data-action="toggle-broadcast-setting" data-setting="reducedMotion">MOVIMENTO ${settings.reducedMotion ? 'REDUZIDO' : 'NORMAL'}</button></div></div><div class="broadcast-caption ${settings.captions ? 'visible' : ''}" aria-live="polite"><span>AO VIVO</span><p>${escapeHTML(broadcastNarration(fight))}</p></div></section>`;
+  }
+  /* Evolução 20 substitui o enquadramento anterior por uma direção configurável. */
+  function premiumFightArena(fight, fighter, opponent) {
+    const position = fightPositionMeta(fight);
+    const settings = broadcastSettings();
+    const announcement = fight.status === 'interval' ? `FIM DO ROUND ${Math.max(1, fight.round - 1)}` : fight.status === 'active' ? `ROUND ${fight.round}` : fight.status === 'complete' ? (fight.result?.won ? 'VITÓRIA VALE' : 'RESULTADO OFICIAL') : 'FIGHT NIGHT';
+    const liveNote = fight.status === 'active' ? `SIMULAÇÃO AO VIVO · TROCA ${Math.min(fight.exchangesPerRound, (fight.exchanges % fight.exchangesPerRound) + 1)} DE ${fight.exchangesPerRound}` : fight.status === 'interval' ? 'INTERVALO · O CORNER PODE AJUSTAR A ESTRATÉGIA' : 'ARENA PRONTA PARA O SINO';
+    const critical = (fight.playerHealth ?? 100) <= 30 ? '<span class="fight-critical">ATLETA EM RISCO</span>' : '';
+    return `<section class="premium-fight-arena camera-${settings.camera} ${settings.reducedMotion ? 'motion-reduced' : ''} ${fight.status} position-${fight.position || 'long-range'}" style="--player-x:${position.player[0]}%;--player-y:${position.player[1]}%;--opponent-x:${position.opponent[0]}%;--opponent-y:${position.opponent[1]}%"><div class="fight-broadcast-bar"><span>VALE GLOBAL FEED</span><strong>${escapeHTML(liveNote)}</strong><span>${fighter.discipline.toUpperCase()}</span></div><div class="round-announcement"><span>${escapeHTML(announcement)}</span><small>${fight.status === 'active' ? `${fightClock(fight)} RESTANTES · O COMBATE AVANÇA AUTOMATICAMENTE` : fight.status === 'interval' ? 'DECISÃO DE CORNER DISPONÍVEL' : 'PRONTO PARA COMEÇAR'}</small></div><div class="octagon-topdown"><div class="octagon-grid"></div><div class="arena-position-read ${fight.positionOwner || 'neutral'}"><span>LEITURA TÁTICA</span><strong>${position.label}</strong><small>${position.copy}</small></div><div class="fight-token player-token ${fight.status === 'active' && !settings.reducedMotion ? 'moving' : ''}"><i></i><span>${fighterAvatar(fighter, 'arena-avatar')}</span><b>VALE</b></div><div class="fight-token opponent-token ${fight.status === 'active' && !settings.reducedMotion ? 'moving' : ''}"><i></i><span>${fighterAvatar(opponent, 'arena-avatar')}</span><b>RIVAL</b></div><div class="fight-clash ${fight.status === 'active' && !settings.reducedMotion ? 'live' : ''}">✦</div></div><div class="premium-combatant-bars">${fightCombatant(fighter, 'player', fight.playerHealth ?? 100, fight.playerStamina ?? 100)}<div class="fight-center-status"><b>${fight.status === 'active' ? fightClock(fight) : fight.status === 'interval' ? 'INTERVALO' : 'PRÉ-LUTA'}</b><span>${fight.momentum > 14 ? 'VALE PRESSIONA' : fight.momentum < -14 ? 'RIVAL PRESSIONA' : 'LUTA EQUILIBRADA'}</span>${critical}</div>${fightCombatant(opponent, 'opponent', fight.opponentHealth ?? 100, fight.opponentStamina ?? 100)}</div></section>${broadcastControlMarkup(fight)}`;
   }
   function fightResultMarkup(fight, fighter, opponent) {
     const winner = fight.result?.won ? fighter : opponent;
@@ -1414,7 +1515,7 @@
     const expenses = Math.abs(state.ledger.filter((entry) => entry.amount < 0).reduce((sum, entry) => sum + entry.amount, 0));
     return `<section class="content"><div class="page-heading"><div><div class="eyebrow">Finanças & operação</div><h1>Caixa define<br><span class="text-gold">o alcance.</span></h1><p class="page-copy">Toda decisão deste protótipo gera lançamento no livro-caixa. A receita e os custos persistem no save local.</p></div><button class="button secondary" data-action="advance-week">FECHAR SEMANA</button></div><section class="stat-grid">${statCard('Saldo atual', money(state.cash), 'liquidez disponível', 'var(--green)')}${statCard('Entradas totais', money(income), 'capital e receitas', 'var(--gold-bright)')}${statCard('Saídas totais', money(expenses), 'estrutura e operação', '#ff6870')}${statCard('Projeção semanal', money(-(state.fighters.reduce((sum, fighter) => sum + fighter.salary, 0) + state.staff * 1800 + staffPayroll() + 4500) + activeSponsors().reduce((sum, contract) => sum + (sponsorById(contract.sponsorId)?.weekly || 0), 0)), `${state.staff} base · ${hiredStaff().length} especialista(s) · ${activeSponsors().length} marca(s)`, 'var(--white)')}</section><section class="finance-grid"><article class="card"><div class="card-title"><span>Fluxo da operação</span><small>histórico ilustrativo + operações reais</small></div><div class="chart">${chartBars()}</div><div class="card-title"><span>Livro-caixa</span><small>${state.ledger.length} lançamentos</small></div><div class="ledger">${state.ledger.map((entry) => `<div class="ledger-row"><div><strong>${escapeHTML(entry.title)}</strong><small>${escapeHTML(entry.category)} · ${entry.week}</small></div><strong class="${entry.amount >= 0 ? 'text-green' : 'text-red'}">${entry.amount >= 0 ? '+' : '−'}${money(Math.abs(entry.amount))}</strong></div>`).join('')}</div></article><aside class="card insight"><div class="card-title"><span>Composição</span><small>nesta carreira</small></div><div class="ring"><strong>42%<small>capital</small></strong></div><div class="breakdown"><div class="breakdown-row"><span>Investimento inicial</span><strong>42%</strong></div><div class="breakdown-row"><span>Operação e contratos</span><strong>34%</strong></div><div class="breakdown-row"><span>Reserva de expansão</span><strong>24%</strong></div></div><div class="section-body" style="padding:20px 0 0"><p class="text-muted">A regra de ouro do Vale: não há recursos infinitos. Crescimento exige manter o caixa positivo.</p></div></aside></section></section>`;
   }
-  function shell(viewMarkup) { return `<div class="app-shell">${sideBar()}<main class="main">${topBar()}${viewMarkup}</main></div>`; }
+  function shell(viewMarkup) { const settings = broadcastSettings(); return `<div class="app-shell ${settings.reducedMotion ? 'reduce-motion' : ''}">${sideBar()}<main class="main">${topBar()}${viewMarkup}</main></div>`; }
   function onboarding() {
     const step = state.onboardingStep;
     const draft = state.draft;
@@ -2075,6 +2176,7 @@
     state.fight.status = 'active';
     state.fight.animationTick = (state.fight.animationTick || 0) + 1;
     state.fight.log.unshift({ round: 1, player: true, title: 'O sino toca', copy: selectedFighter().name + ' entra no centro do octógono. A transmissão começa agora.' });
+    playBroadcastCue('opening');
     persist(); render(); beginFightAutomation(); toast('Round 1 iniciado. O combate avança em tempo real.');
   }
 
@@ -2103,6 +2205,7 @@
     state.fight.positionOwner = 'neutral';
     state.fight.animationTick = (state.fight.animationTick || 0) + 1;
     state.fight.log.unshift({ round: state.fight.round, player: true, title: 'Round ' + state.fight.round, copy: 'O referee reinicia a luta. O corner liberou ' + (fightTactics[state.fight.cornerStrategy]?.label || 'a estratégia') + '.' });
+    playBroadcastCue('round');
     persist(); render(); beginFightAutomation();
   }
 
@@ -2145,6 +2248,7 @@
     const position = resolveFightPosition(fight, playerWins, fight.cornerStrategy, rivalKey);
     const impact = healthLoss >= 12 ? 'impacto alto' : healthLoss >= 8 ? 'impacto limpo' : 'troca de leitura';
     fight.lastImpact = { label: impact, player: playerWins, position: position.label };
+    if (healthLoss >= 10) playBroadcastCue('impact', Math.min(1, healthLoss / 16));
     fight.log.unshift({
       round: fight.round,
       player: playerWins,
@@ -2169,6 +2273,7 @@
         fight.status = 'interval';
         fight.intervalNote = fight.momentum >= 0 ? 'Boa leitura do seu atleta. Ajuste o plano para o próximo round.' : 'O rival cresceu no round. O corner precisa responder.';
         fight.log.unshift({ round: finishedRound, player: fight.momentum >= 0, title: 'Fim do round ' + finishedRound, copy: fight.intervalNote });
+        playBroadcastCue('round');
         clearFightAutomation();
       }
     }
@@ -2191,6 +2296,7 @@
     const pointsGain = competition ? competition.pointsGain : 110;
     fight.status = 'complete';
     state.fightBooked = false;
+    playBroadcastCue('finish');
     fighter.conditioning = Math.max(46, Math.min(100, (fighter.conditioning || 70) - (won ? 13 : 19)));
     fighter.camp = 14;
     if (won) {
@@ -2413,6 +2519,10 @@
       if (action === 'set-fight-strategy') setFightStrategy(button.dataset.tactic);
       if (action === 'continue-fight') continueFight();
       if (action === 'throw-towel') throwTowel();
+      if (action === 'toggle-broadcast-audio') setBroadcastAudio();
+      if (action === 'set-broadcast-volume') setBroadcastVolume(Number(button.dataset.volume));
+      if (action === 'set-broadcast-camera') setBroadcastCamera(button.dataset.camera);
+      if (action === 'toggle-broadcast-setting') toggleBroadcastSetting(button.dataset.setting);
       if (action === 'save-slot') saveToSlot(Number(button.dataset.slot));
       if (action === 'load-save-slot') loadFromSlot(Number(button.dataset.slot));
       if (action === 'archive-season') archiveCurrentSeason();

@@ -1,12 +1,12 @@
 {
   "name": "vale-fight-manager",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "private": true,
-  "description": "Vale Fight Manager — MVP Fases 1 a 13 + Evoluções 14 a 19",
+  "description": "Vale Fight Manager — MVP Fases 1 a 13 + Evoluções 14 a 20",
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "verify": "node scripts/verify.mjs",
-    "test": "node scripts/verify.mjs && node scripts/test-title-route.mjs && node scripts/test-fight-night.mjs && node scripts/test-event-commercial.mjs && node scripts/test-expansion-network.mjs && node scripts/test-career-archive.mjs"
+    "test": "node scripts/verify.mjs && node scripts/test-title-route.mjs && node scripts/test-fight-night.mjs && node scripts/test-event-commercial.mjs && node scripts/test-expansion-network.mjs && node scripts/test-career-archive.mjs && node scripts/test-broadcast-director.mjs"
   },
   "engines": { "node": ">=20" }
 }

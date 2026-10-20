@@ -29,11 +29,15 @@ O planejamento-base do MVP está organizado em **13 lotes**. Cada lote deve ampl
 
 18. Expansão de praças e franquias: bases regionais com requisitos, investimento, níveis persistentes e bônus reais de alcance, mídia e eficiência operacional nos eventos da cidade.
 
-## Próximas evoluções
-
 19. Passaporte de carreira: histórico persistente de marcos, arquivamento de temporadas, perfil exportável/importável e camada preparada para futura sincronização autenticada.
 
-Licenciamento de marcas, cloud save, áudio, IA de torcida e novos continentes continuam priorizados em [FUTURE_VISION.md](FUTURE_VISION.md).
+20. Direção audiovisual de Fight Night: áudio procedural opcional para momentos de arena, legenda ao vivo, seleção de câmera, redução de movimento e preferências persistentes.
+
+## Próximas evoluções
+
+21. Fight Night visual: camadas adicionais de animação 2D, cortes de transmissão e melhor leitura de impacto sobre o motor tático existente.
+
+Licenciamento de marcas, cloud save, narração/trilhas, IA de torcida e novos continentes continuam priorizados em [FUTURE_VISION.md](FUTURE_VISION.md).
 
 ## Regra de evolução
 

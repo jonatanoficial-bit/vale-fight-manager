@@ -1,12 +1,12 @@
 # Visão pós-MVP — Vale Fight Manager
 
-Os 13 lotes do MVP estão concluídos. As Evoluções 14 a 19 já introduziram temporada mundial, pontos por circuito, rota de cinturão, legado de campeão, Fight Night 2D, produção comercial, franquias regionais persistentes e passaporte de carreira portável. Esta é a sequência recomendada para transformar o protótipo em uma experiência premium de longo prazo.
+Os 13 lotes do MVP estão concluídos. As Evoluções 14 a 20 já introduziram temporada mundial, pontos por circuito, rota de cinturão, legado de campeão, Fight Night 2D, produção comercial, franquias regionais persistentes, passaporte de carreira portável e uma direção audiovisual local. Esta é a sequência recomendada para transformar o protótipo em uma experiência premium de longo prazo.
 
 ## Próximas frentes
 
 1. **Carreira conectada** — sincronização em nuvem com autenticação, múltiplos perfis e comparação entre carreiras. O histórico de temporadas e a exportação/importação local já estão prontos na Evolução 19.
-2. **Camada audiovisual** — áudio de arena, narração, trilhas adaptativas, acessibilidade ampliada e idioma adicional.
-3. **Fight Night visual** — silhuetas originais/licenciadas, câmera de transmissão com cortes e camadas de animação adicionais sobre o motor tático existente.
+2. **Audiovisual expandido** — a Evolução 20 já entrega efeitos procedurais locais, legendas, câmera e redução de movimento. Os próximos passos são narração gravada, trilhas adaptativas, mixagem e idioma adicional.
+3. **Fight Night visual** — silhuetas originais/licenciadas, cortes de transmissão e camadas de animação adicionais sobre o motor tático existente.
 4. **Expansão avançada** — novas regiões internacionais, custo de entrada, sazonalidade, capacidade de arena e acordos de praça.
 
 ## Marcas e competições reais
