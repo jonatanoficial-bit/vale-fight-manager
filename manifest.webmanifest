@@ -1,7 +1,7 @@
 {
-  "name": "Vale Fight Manager — Evolução 20",
+  "name": "Vale Fight Manager — Evolução 21",
   "short_name": "Vale FM",
-  "description": "Gestão premium de carreiras de combate com Fight Night 2D, direção de transmissão audiovisual, carreira e expansão regional.",
+  "description": "Gestão premium de carreiras de combate com direção de carreira, navegação por controle, Fight Night 2D e expansão regional.",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#07080b",

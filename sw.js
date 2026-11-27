@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vale-fight-manager-v20-1';
+const CACHE_NAME = 'vale-fight-manager-v21-1';
 const APP_SHELL = [
   './',
   './index.html',
@@ -6,7 +6,8 @@ const APP_SHELL = [
   './map.css?v=18-2',
   './career.css?v=19-1',
   './broadcast.css?v=20-1',
-  './app.js?v=20-1',
+  './director.css?v=21-1',
+  './app.js?v=21-1',
   './manifest.webmanifest',
   './assets/vale-fight-manager-logo.png',
   './assets/vale-octagon-arena.png'

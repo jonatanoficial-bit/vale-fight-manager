@@ -33,9 +33,11 @@ O planejamento-base do MVP está organizado em **13 lotes**. Cada lote deve ampl
 
 20. Direção audiovisual de Fight Night: áudio procedural opcional para momentos de arena, legenda ao vivo, seleção de câmera, redução de movimento e preferências persistentes.
 
+21. Direção de carreira e experiência de console: metas de oito semanas, bônus verificáveis em luta/mídia/operação, recompensas, histórico de decisão e navegação por teclado ou Gamepad API.
+
 ## Próximas evoluções
 
-21. Fight Night visual: camadas adicionais de animação 2D, cortes de transmissão e melhor leitura de impacto sobre o motor tático existente.
+22. Fight Night visual: camadas adicionais de animação 2D, cortes de transmissão e melhor leitura de impacto sobre o motor tático existente.
 
 Licenciamento de marcas, cloud save, narração/trilhas, IA de torcida e novos continentes continuam priorizados em [FUTURE_VISION.md](FUTURE_VISION.md).
 

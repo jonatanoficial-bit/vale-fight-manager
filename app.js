@@ -7,6 +7,9 @@
   const SAVE_SLOT_STORAGE_KEY = 'vale-fight-manager-save-slots-v1';
   let fightAutomationTimer = null;
   let audioContext = null;
+  let consoleFocusIndex = 0;
+  let gamepadAnimationFrame = null;
+  const gamepadLatch = {};
   const app = document.querySelector('#app');
   const toastRegion = document.querySelector('#toast-region');
   const difficultyProfiles = {
@@ -61,6 +64,11 @@
     broadcast: { label: 'Transmissão', copy: 'Ritmo de card principal, equilibrando pressão e leitura.', exchanges: 5, delay: 1200, seconds: 60 },
     relentless: { label: 'Alta pressão', copy: 'Trocas rápidas, mais desgaste e viradas possíveis.', exchanges: 6, delay: 850, seconds: 50 },
   };
+  const careerDirectives = [
+    { id: 'title-route', mark: '01', label: 'Rota do título', icon: '♛', metric: 'wins', target: 2, weeks: 8, tone: 'gold', perk: '+1,5 de leitura efetiva na Fight Night', copy: 'Construa uma sequência que force o mundo a olhar para sua academia.', reward: { cash: 95000, reputation: 5, fans: 450 }, rewardLabel: '+R$ 95 mil · +5 rep. · +450 fãs' },
+    { id: 'audience-first', mark: '02', label: 'Construir audiência', icon: '◉', metric: 'fans', target: 1100, weeks: 8, tone: 'blue', perk: '+40% de fãs em ações de mídia', copy: 'Transforme conteúdo, vitórias e eventos em uma comunidade que acompanha cada card.', reward: { cash: 65000, reputation: 4, fans: 700 }, rewardLabel: '+R$ 65 mil · +4 rep. · +700 fãs' },
+    { id: 'operational-edge', mark: '03', label: 'Operação vencedora', icon: '▥', metric: 'cash', target: 145000, weeks: 8, tone: 'green', perk: '−8% sobre a folha e operação semanal', copy: 'Proteja margem, faça escolhas de produção inteligentes e financie a próxima fase.', reward: { cash: 120000, reputation: 3, fans: 280 }, rewardLabel: '+R$ 120 mil · +3 rep. · +280 fãs' },
+  ];
 
   function createFightState() {
     return { status: 'idle', readyWeek: null, round: 1, exchanges: 0, exchangesPerRound: 5, maxRounds: 3, playerHealth: 100, playerStamina: 100, opponentHealth: 100, opponentStamina: 100, momentum: 0, log: [], opponent: null, lastAction: 'ready', cornerStrategy: 'defensive', roundScores: [], scorecards: null, animationTick: 0, intervalNote: null, result: null, seed: 94117, pace: 'broadcast', roundSeconds: 300, elapsedSeconds: 0, position: 'long-range', positionOwner: 'neutral', replay: [], lastImpact: null };
@@ -101,6 +109,9 @@
   }
   function createBroadcastSettings() {
     return { audioEnabled: false, volume: .32, captions: true, reducedMotion: false, camera: 'broadcast' };
+  }
+  function createCareerDirectorState() {
+    return { activeId: null, status: 'selection', startWeek: null, dueWeek: null, baseline: { wins: 0, fans: 0, cash: 0 }, history: [] };
   }
   const campSessions = {
     striking: { label: 'Striking técnico', icon: '✦', copy: 'Precisão, combinações e leitura de distância.', gains: { striking: 2, defense: 1 }, fatigue: 9, camp: 6, facility: 'ring' },
@@ -309,7 +320,7 @@
 
   function makeSeed() {
     return {
-      schemaVersion: 20,
+      schemaVersion: 21,
       complete: false,
       view: 'home',
       onboardingStep: 1,
@@ -349,6 +360,7 @@
       expansion: createExpansionState(),
       careerArchive: createCareerArchiveState(),
       broadcast: createBroadcastSettings(),
+      careerDirector: createCareerDirectorState(),
     };
   }
 
@@ -356,7 +368,7 @@
     try {
       const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
       if (parsed && parsed.schemaVersion >= 1) {
-        const migrated = { ...makeSeed(), ...parsed, schemaVersion: 20 };
+        const migrated = { ...makeSeed(), ...parsed, schemaVersion: 21 };
         migrated.world = parsed.world ? { ...createWorldState(), ...parsed.world } : createWorldState();
         migrated.world.events = Array.isArray(migrated.world.events) ? migrated.world.events.map((event, index) => ({ ...event, week: Number.isFinite(event.week) ? event.week : index + 2 })) : createWorldState().events;
         migrated.world.inbox = Array.isArray(migrated.world.inbox) ? migrated.world.inbox : structuredClone(createWorldState().inbox);
@@ -382,6 +394,8 @@
         const savedCareerArchive = parsed.careerArchive || {};
         migrated.careerArchive = { ...createCareerArchiveState(), ...savedCareerArchive, milestones: Array.isArray(savedCareerArchive.milestones) ? savedCareerArchive.milestones : [], archives: Array.isArray(savedCareerArchive.archives) ? savedCareerArchive.archives : [] };
         migrated.broadcast = { ...createBroadcastSettings(), ...(parsed.broadcast || {}) };
+        const savedDirector = parsed.careerDirector || {};
+        migrated.careerDirector = { ...createCareerDirectorState(), ...savedDirector, baseline: { ...createCareerDirectorState().baseline, ...(savedDirector.baseline || {}) }, history: Array.isArray(savedDirector.history) ? savedDirector.history : [] };
         migrated.trainingCamp = parsed.trainingCamp ? { ...createTrainingCampState(), ...parsed.trainingCamp, weeklyPlan: Array.isArray(parsed.trainingCamp.weeklyPlan) && parsed.trainingCamp.weeklyPlan.length === 7 ? parsed.trainingCamp.weeklyPlan : createTrainingCampState().weeklyPlan, history: Array.isArray(parsed.trainingCamp.history) ? parsed.trainingCamp.history : [] } : createTrainingCampState();
         migrated.scouting = parsed.scouting ? { ...createScoutingState(), ...parsed.scouting, reports: parsed.scouting.reports && typeof parsed.scouting.reports === 'object' ? parsed.scouting.reports : {}, shortlist: Array.isArray(parsed.scouting.shortlist) ? parsed.scouting.shortlist : [], history: Array.isArray(parsed.scouting.history) ? parsed.scouting.history : [] } : createScoutingState();
         migrated.staffCenter = parsed.staffCenter ? { ...createStaffCenterState(), ...parsed.staffCenter, hiredIds: Array.isArray(parsed.staffCenter.hiredIds) ? parsed.staffCenter.hiredIds : [], history: Array.isArray(parsed.staffCenter.history) ? parsed.staffCenter.history : [] } : createStaffCenterState();
@@ -883,7 +897,7 @@
     const primary = tacticKey === 'takedown' || tacticKey === 'clinch' ? attributes.grappling : tacticKey === 'defensive' ? attributes.defense : tacticKey === 'conserve' ? attributes.cardio : tacticKey === 'counter' ? Math.round((attributes.striking + attributes.fightIQ) / 2) : attributes.striking;
     const conditioning = Number(fighter.conditioning) || 70;
     const morale = Number(fighter.morale) || 70;
-    return Math.max(45, (Number(fighter.rating) || 62) + (primary - 62) * .16 + (attributes.cardio - 62) * .06 + (attributes.fightIQ - 62) * .05 + (conditioning - 70) * .035 + (morale - 70) * .018 - development.fatigue * .075);
+    return Math.max(45, (Number(fighter.rating) || 62) + (primary - 62) * .16 + (attributes.cardio - 62) * .06 + (attributes.fightIQ - 62) * .05 + (conditioning - 70) * .035 + (morale - 70) * .018 - development.fatigue * .075 + careerDirectorModifiers().fightRating);
   }
   function nextCampRandom() {
     const camp = trainingCamp();
@@ -956,6 +970,80 @@
     state.ledger = state.ledger.slice(0, 18);
   }
   function careerArchive() { return state.careerArchive || (state.careerArchive = createCareerArchiveState()); }
+  function careerDirector() { return state.careerDirector || (state.careerDirector = createCareerDirectorState()); }
+  function careerDirectiveById(id) { return careerDirectives.find((directive) => directive.id === id) || null; }
+  function activeCareerDirective() {
+    const director = careerDirector();
+    return director.status === 'active' ? careerDirectiveById(director.activeId) : null;
+  }
+  function careerDirectorProgress(directive = activeCareerDirective()) {
+    if (!directive) return { value: 0, target: 1, label: 'Aguardando decisão', percent: 0 };
+    const director = careerDirector();
+    const record = careerRecord();
+    const baseline = director.baseline || {};
+    const value = directive.metric === 'wins'
+      ? Math.max(0, record.wins - Number(baseline.wins || 0))
+      : directive.metric === 'fans'
+        ? Math.max(0, state.fans - Number(baseline.fans || 0))
+        : Math.max(0, state.cash - Number(baseline.cash || 0));
+    const label = directive.metric === 'wins' ? 'vitórias' : directive.metric === 'fans' ? 'novos fãs' : 'caixa adicional';
+    return { value, target: directive.target, label, percent: clamp(Math.round((value / directive.target) * 100), 0, 100) };
+  }
+  function careerDirectorModifiers() {
+    const directive = activeCareerDirective();
+    return {
+      fightRating: directive?.id === 'title-route' ? 1.5 : 0,
+      mediaFans: directive?.id === 'audience-first' ? 1.4 : 1,
+      payrollDiscount: directive?.id === 'operational-edge' ? .08 : 0,
+    };
+  }
+  function selectCareerDirective(id) {
+    const directive = careerDirectiveById(id);
+    const director = careerDirector();
+    if (!directive) return;
+    if (director.status === 'active') { toast('Conclua ou deixe expirar a diretriz atual antes de escolher a próxima.'); return; }
+    const record = careerRecord();
+    director.activeId = directive.id;
+    director.status = 'active';
+    director.startWeek = state.week;
+    director.dueWeek = state.week + directive.weeks;
+    director.baseline = { wins: record.wins, fans: state.fans, cash: state.cash };
+    recordCareerMilestone(`Diretriz ativada: ${directive.label}`, `${directive.perk}. Meta: ${directive.target.toLocaleString('pt-BR')} ${directive.metric === 'wins' ? 'vitórias' : directive.metric === 'fans' ? 'novos fãs' : 'de caixa adicional'} até a semana ${director.dueWeek}.`, directive.tone);
+    addMessage(`A direção da carreira ativou “${directive.label}”. O bônus entra em vigor até o objetivo ser resolvido.`);
+    persist(); render(); toast(`Diretriz ativa: ${directive.label}.`);
+  }
+  function evaluateCareerDirective() {
+    const director = careerDirector();
+    const directive = activeCareerDirective();
+    if (!directive) return null;
+    const progress = careerDirectorProgress(directive);
+    if (progress.value >= progress.target) {
+      const reward = directive.reward;
+      state.cash += reward.cash;
+      state.reputation += reward.reputation;
+      state.fans += reward.fans;
+      addLedger(`Meta concluída: ${directive.label}`, 'Direção de carreira', reward.cash, 'income');
+      recordCareerMilestone(`Meta concluída: ${directive.label}`, `${progress.target.toLocaleString('pt-BR')} ${progress.label} alcançados. Recompensa: ${directive.rewardLabel}.`, directive.tone);
+      director.history.unshift({ id: directive.id, label: directive.label, status: 'complete', week: state.week, reward: directive.rewardLabel });
+      director.history = director.history.slice(0, 6);
+      director.status = 'complete';
+      director.activeId = null;
+      addMessage(`Meta “${directive.label}” concluída. A diretoria liberou ${directive.rewardLabel}.`);
+      toast(`Meta concluída: ${directive.label}. Recompensa liberada.`);
+      return 'complete';
+    }
+    if (state.week >= director.dueWeek) {
+      director.history.unshift({ id: directive.id, label: directive.label, status: 'expired', week: state.week, reward: 'Meta não concluída' });
+      director.history = director.history.slice(0, 6);
+      director.status = 'expired';
+      director.activeId = null;
+      recordCareerMilestone(`Ciclo encerrado: ${directive.label}`, `A meta não foi concluída dentro de ${directive.weeks} semanas. A próxima diretriz já pode ser escolhida.`, 'red');
+      addMessage(`A janela de “${directive.label}” foi encerrada sem recompensa. A direção pode definir uma nova prioridade.`);
+      toast(`Diretriz encerrada: ${directive.label}. Defina uma nova prioridade.`);
+      return 'expired';
+    }
+    return null;
+  }
   function careerRecord() {
     return state.fighters.reduce((record, fighter) => {
       const [wins = 0, losses = 0, draws = 0] = String(fighter.record || '0-0-0').split('-').map(Number);
@@ -1127,10 +1215,13 @@
   function navButton(view, icon, label) { return `<button data-nav="${view}" class="${state.view === view ? 'active' : ''}"><span class="nav-icon">${icon}</span><span class="nav-label">${label}</span></button>`; }
   function progress(label, value, color = '') { return `<div class="progress-item"><span>${label}</span><div class="progress-track"><span style="width:${value}%;${color ? `background:${color}` : ''}"></span></div><strong class="progress-value">${value}%</strong></div>`; }
   function topBar() {
-    return `<header class="topbar"><div class="manager"><div class="manager-avatar">♛</div><div><div class="overline">Gestor da academia</div><strong>${escapeHTML(state.draft.managerName || 'Novo empresário')}</strong></div></div><div class="resources"><div class="resource cash"><div class="resource-label">💵 Caixa disponível</div><strong>${money(state.cash)}</strong></div><div class="resource"><div class="resource-label">♛ Reputação</div><strong>${state.reputation}</strong></div><div class="resource fans"><div class="resource-label">♟ Fãs</div><strong>${state.fans.toLocaleString('pt-BR')}</strong></div></div><div class="week-chip">SEMANA ${state.week}<small>${state.date}</small></div></header>`;
+    const directive = activeCareerDirective();
+    const progress = careerDirectorProgress(directive);
+    const command = directive ? `<button class="command-chip active" data-nav="director"><span>MISSÃO</span><strong>${escapeHTML(directive.label)}</strong><small>${progress.value.toLocaleString('pt-BR')}/${progress.target.toLocaleString('pt-BR')} ${progress.label}</small></button>` : '<button class="command-chip" data-nav="director"><span>DIREÇÃO</span><strong>DEFINIR META</strong><small>novo ciclo de carreira</small></button>';
+    return `<header class="topbar"><div class="manager"><div class="manager-avatar">♛</div><div><div class="overline">Gestor da academia</div><strong>${escapeHTML(state.draft.managerName || 'Novo empresário')}</strong></div></div>${command}<div class="resources"><div class="resource cash"><div class="resource-label">💵 Caixa disponível</div><strong>${money(state.cash)}</strong></div><div class="resource"><div class="resource-label">♛ Reputação</div><strong>${state.reputation}</strong></div><div class="resource fans"><div class="resource-label">♟ Fãs</div><strong>${state.fans.toLocaleString('pt-BR')}</strong></div></div><div class="week-chip">SEMANA ${state.week}<small>${state.date}</small></div></header>`;
   }
   function sideBar() {
-    return `<aside class="sidebar"><div class="brand"><span class="brand-mark">V</span><div><div class="brand-name">VALE</div><div class="brand-sub">Fight Manager</div></div></div><nav class="nav" aria-label="Módulos principais">${navButton('home', '⌂', 'Central')}${navButton('roster', '♟', 'Lutadores')}${navButton('scouting', '⌕', 'Prospecção')}${navButton('training', '✦', 'Camp')}${navButton('staff', '◌', 'Equipe')}${navButton('negotiation', '♢', 'Negociar')}${navButton('competitions', '♛', 'Competições')}${navButton('events', '▦', 'Eventos')}${navButton('expansion', '◫', 'Expansão')}${navButton('sponsors', '✧', 'Marcas')}${navButton('fight', '⚑', 'Fight Night')}${navButton('rankings', '♜', 'Rankings')}${navButton('world', '◉', 'Mundo')}${navButton('career', '◆', 'Carreira')}${navButton('academy', '⌂', 'Academia')}${navButton('finance', '▥', 'Finanças')}${navButton('saves', '▣', 'Saves')}</nav><div class="sidebar-bottom"><strong>EVOLUÇÃO 19</strong>Passaporte, temporadas e perfis</div></aside>`;
+    return `<aside class="sidebar"><div class="brand"><span class="brand-mark">V</span><div><div class="brand-name">VALE</div><div class="brand-sub">Fight Manager</div></div></div><nav class="nav" aria-label="Módulos principais">${navButton('home', '⌂', 'Central')}${navButton('director', '◆', 'Direção')}${navButton('roster', '♟', 'Lutadores')}${navButton('scouting', '⌕', 'Prospecção')}${navButton('training', '✦', 'Camp')}${navButton('staff', '◌', 'Equipe')}${navButton('negotiation', '♢', 'Negociar')}${navButton('competitions', '♛', 'Competições')}${navButton('events', '▦', 'Eventos')}${navButton('expansion', '◫', 'Expansão')}${navButton('sponsors', '✧', 'Marcas')}${navButton('fight', '⚑', 'Fight Night')}${navButton('rankings', '♜', 'Rankings')}${navButton('world', '◉', 'Mundo')}${navButton('career', '◆', 'Carreira')}${navButton('academy', '⌂', 'Academia')}${navButton('finance', '▥', 'Finanças')}${navButton('saves', '▣', 'Saves')}</nav><div class="sidebar-bottom"><strong>EVOLUÇÃO 21</strong>Direção de carreira e controle</div></aside>`;
   }
   function statCard(label, value, note, color = '') { return `<article class="card stat-card"><span class="stat-label">${label}</span><strong style="${color ? `color:${color}` : ''}">${value}</strong><span class="delta">${note}</span></article>`; }
   function regionalOpponent(fighter) {
@@ -1542,6 +1633,7 @@
     if (state.view === 'sponsors') view = sponsorshipView();
     if (state.view === 'competitions') view = competitionView();
     if (state.view === 'world') view = worldView();
+    if (state.view === 'director') view = directorView();
     if (state.view === 'career') view = careerView();
     if (state.view === 'saves') view = savesView();
     if (state.view === 'finance') view = financeView();
@@ -1573,6 +1665,7 @@
     state.staffCenter = createStaffCenterState();
     state.sponsorship = createSponsorshipState();
     state.competitions = createCompetitionState();
+    state.careerDirector = createCareerDirectorState();
     state.ledger = [{ title: 'Capital de abertura', category: 'Início de carreira', amount: state.cash, week: 'S1', kind: 'income' }, { title: 'Licenças e abertura', category: 'Operação', amount: -18000, week: 'S1', kind: 'expense' }];
     state.cash -= 18000;
     state.complete = true;
@@ -2132,9 +2225,11 @@
   function media() {
     const fighter = selectedFighter(); if (!fighter) { toast('Contrate ou selecione um atleta primeiro.'); return; }
     const cost = 3200; if (state.cash < cost) { toast('Caixa insuficiente para acionar a mídia.'); return; }
-    state.cash -= cost; state.fans += 100; fighter.morale = Math.min(100, (fighter.morale || 70) + 2);
-    addLedger(`Sessão de mídia: ${fighter.name}`, 'Marketing', -cost, 'expense'); addMessage(`A sessão de mídia de ${fighter.name} alcançou 100 novos fãs locais.`);
-    persist(); render(); toast('Alcance ativado: +100 fãs e moral +2.');
+    const fansGain = Math.round(100 * careerDirectorModifiers().mediaFans);
+    state.cash -= cost; state.fans += fansGain; fighter.morale = Math.min(100, (fighter.morale || 70) + 2);
+    addLedger(`Sessão de mídia: ${fighter.name}`, 'Marketing', -cost, 'expense'); addMessage(`A sessão de mídia de ${fighter.name} alcançou ${fansGain} novos fãs locais.`);
+    evaluateCareerDirective();
+    persist(); render(); toast(`Alcance ativado: +${fansGain} fãs e moral +2.`);
   }
   function bookFight() {
     const fighter = selectedFighter(); if (!fighter) { toast('Você precisa de um atleta contratado para aceitar a luta.'); return; }
@@ -2331,6 +2426,7 @@
       fight.result.clock = fightClock(fight);
     }
     recordCareerMilestone(won ? 'Vitória registrada' : 'Noite de aprendizado', `${fighter.name} ${won ? 'venceu' : 'perdeu para'} ${fight.opponent.name} por ${method} em ${eventLabel}.`, won ? 'green' : 'red');
+    evaluateCareerDirective();
   }
   function executeTactic(key) {
     const fight = state.fight;
@@ -2373,7 +2469,8 @@
   }
   function advanceWeek() {
     const specialistPayroll = staffPayroll();
-    const payroll = state.fighters.reduce((sum, fighter) => sum + fighter.salary, 0) + state.staff * 1800 + specialistPayroll + 4500;
+    const grossPayroll = state.fighters.reduce((sum, fighter) => sum + fighter.salary, 0) + state.staff * 1800 + specialistPayroll + 4500;
+    const payroll = Math.round(grossPayroll * (1 - careerDirectorModifiers().payrollDiscount));
     state.cash -= payroll; state.week += 1; state.date = `Semana ${state.week} · 2026`;
     simulateWorldCycle();
     resolveScoutReports();
@@ -2407,6 +2504,7 @@
       addMessage(`A preparação terminou. ${selectedFighter().name} está pronto(a) para enfrentar ${state.fight.opponent.name} no Vale Regional 01.`);
       toast('Noite de luta liberada. Entre no evento para orientar o combate.');
     } else { addMessage(`Semana ${state.week} concluída. Folha e manutenção foram liquidadas.`); toast(report?.injured ? 'Semana avançada: a equipe médica assumiu o caso.' : `Semana ${state.week} avançada. Camp e custos operacionais aplicados.`); }
+    evaluateCareerDirective();
     persist(); render();
   }
   function incrementWin(record) { const [wins, losses, draws] = record.split('-').map(Number); return `${wins + 1}-${losses}-${draws}`; }
@@ -2439,6 +2537,22 @@
     state = loadState();
     state.view = 'saves';
     persist(); render(); toast('Slot ' + (index + 1) + ' carregado.');
+  }
+  function directorView() {
+    const director = careerDirector();
+    const active = activeCareerDirective();
+    const progress = careerDirectorProgress(active);
+    const history = director.history.length
+      ? director.history.map((entry) => `<div class="director-history-row ${entry.status}"><span>${entry.status === 'complete' ? '✓' : '○'}</span><div><strong>${escapeHTML(entry.label)}</strong><small>Semana ${entry.week} · ${escapeHTML(entry.reward)}</small></div></div>`).join('')
+      : '<div class="director-empty">Nenhum ciclo concluído. Escolha a primeira diretriz para estabelecer a identidade da sua carreira.</div>';
+    const activePanel = active
+      ? `<article class="card director-active ${active.tone}"><div class="director-active-top"><div><span class="eyebrow">DIRETRIZ EM EXECUÇÃO · ATÉ S${director.dueWeek}</span><h2>${escapeHTML(active.label)}</h2><p>${escapeHTML(active.copy)}</p></div><div class="director-emblem">${active.icon}</div></div><div class="director-progress-wrap"><div><div><span>PROGRESSO DA META</span><strong>${progress.value.toLocaleString('pt-BR')}<small> / ${progress.target.toLocaleString('pt-BR')} ${progress.label}</small></strong></div><em>${progress.percent}%</em></div><div class="director-progress-track"><span style="width:${progress.percent}%"></span></div></div><div class="director-active-grid"><div><span>BÔNUS ATIVO</span><strong>${escapeHTML(active.perk)}</strong></div><div><span>RECOMPENSA</span><strong>${escapeHTML(active.rewardLabel)}</strong></div><div><span>JANELA</span><strong>${Math.max(0, director.dueWeek - state.week)} semana(s)</strong></div></div></article>`
+      : `<article class="card director-active is-idle"><div class="director-active-top"><div><span class="eyebrow">SALA DE DECISÃO</span><h2>Defina o próximo capítulo.</h2><p>Uma diretriz ativa altera a carreira de verdade até a data limite. Recompensas, bônus e marcos entram no seu passaporte.</p></div><div class="director-emblem">V</div></div><div class="director-idle-callout"><span>◉</span><p>${director.status === 'expired' ? 'O ciclo anterior se encerrou. Escolha uma nova prioridade para recolocar a academia em movimento.' : director.status === 'complete' ? 'Meta concluída. O conselho está pronto para autorizar sua próxima frente.' : 'Escolha uma prioridade; ela não é decorativa e muda o seu modo de jogar.'}</p></div></article>`;
+    const cards = careerDirectives.map((directive) => {
+      const locked = Boolean(active);
+      return `<article class="director-directive ${directive.tone} ${active?.id === directive.id ? 'selected' : ''}"><div class="directive-number">${directive.mark}</div><div class="directive-icon">${directive.icon}</div><div class="directive-copy"><span>${directive.weeks} SEMANAS</span><h3>${escapeHTML(directive.label)}</h3><p>${escapeHTML(directive.copy)}</p></div><div class="directive-details"><div><small>BÔNUS</small><strong>${escapeHTML(directive.perk)}</strong></div><div><small>OBJETIVO</small><strong>${directive.target.toLocaleString('pt-BR')} ${directive.metric === 'wins' ? 'vitórias' : directive.metric === 'fans' ? 'novos fãs' : 'de caixa'}</strong></div><div><small>RECOMPENSA</small><strong>${escapeHTML(directive.rewardLabel)}</strong></div></div><button class="button ${locked ? 'secondary' : ''}" data-action="select-career-directive" data-id="${directive.id}" ${locked ? 'disabled' : ''}>${locked ? 'DIRETRIZ EM CURSO' : 'ATIVAR DIRETRIZ'}</button></article>`;
+    }).join('');
+    return `<section class="content director-page"><section class="director-hero card"><div class="director-hero-scan"></div><div class="director-hero-copy"><span class="eyebrow">VALE EXECUTIVE DESK · CARREIRA DE LONGO PRAZO</span><h1>Você não gerencia<br><span class="text-gold">uma semana.</span></h1><p>Direcione a academia como um título premium de gestão: escolha uma tese de carreira, responda ao calendário e transforme decisões em um legado mensurável.</p><div class="director-hero-pills"><span>♛ ${state.reputation} REPUTAÇÃO</span><span>◉ ${state.fans.toLocaleString('pt-BR')} FÃS</span><span>▥ ${money(state.cash)}</span></div></div><div class="director-console-guide"><span>CONTROLES</span><strong>TECLADO<br>OU GAMEPAD</strong><small>Setas / direcional para navegar<br>Enter ou A para confirmar<br>Esc ou B para a Central</small></div></section>${activePanel}<section class="director-directive-grid">${cards}</section><section class="director-bottom-grid"><article class="card director-history"><div class="card-title"><span>Registro da diretoria</span><small>${director.history.length} ciclo(s) resolvido(s)</small></div>${history}</article><aside class="card director-playbook"><div class="card-title"><span>Como esta camada muda o jogo</span><small>efeitos verificáveis</small></div><div class="director-playbook-list"><div><span>01</span><p><strong>Escolha com propósito</strong><small>Apenas uma diretriz pode ficar ativa por vez.</small></p></div><div><span>02</span><p><strong>Jogue com a vantagem</strong><small>O bônus ativo afeta luta, mídia ou operação semanal.</small></p></div><div><span>03</span><p><strong>Construa o legado</strong><small>Ao completar a meta, o passaporte registra o marco e libera a recompensa.</small></p></div></div><button class="button secondary" data-nav="career">ABRIR PASSAPORTE</button></aside></section></section>`;
   }
   function careerView() {
     const archive = careerArchive();
@@ -2526,6 +2640,7 @@
       if (action === 'save-slot') saveToSlot(Number(button.dataset.slot));
       if (action === 'load-save-slot') loadFromSlot(Number(button.dataset.slot));
       if (action === 'archive-season') archiveCurrentSeason();
+      if (action === 'select-career-directive') selectCareerDirective(button.dataset.id);
       if (action === 'export-career') exportCareerProfile();
       if (action === 'watch-event') { state.world.watchedEventId = button.dataset.id; const event = state.world.events.find((entry) => entry.id === button.dataset.id); addMessage(`Você passou a monitorar ${event.name}. Os resultados aparecerão ao avançar a semana.`); persist(); render(); toast(`Agora acompanhando ${event.name}.`); }
       if (action === 'advance-week') advanceWeek();
@@ -2535,6 +2650,59 @@
     if (importInput) importInput.addEventListener('change', (event) => importCareerProfile(event.target.files?.[0]));
     const form = app.querySelector('#onboarding-form'); if (form) form.addEventListener('submit', (event) => { event.preventDefault(); startCareer(); });
   }
+  function consoleFocusable() {
+    if (!app?.querySelectorAll) return [];
+    return [...app.querySelectorAll('button:not([disabled]), input:not([disabled]), [tabindex="0"]')].filter((element) => typeof element.focus === 'function' && !element.hidden);
+  }
+  function moveConsoleFocus(step) {
+    const controls = consoleFocusable();
+    if (!controls.length) return;
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    const activeIndex = controls.indexOf(active);
+    consoleFocusIndex = (activeIndex + step + controls.length) % controls.length;
+    controls[consoleFocusIndex].focus({ preventScroll: true });
+  }
+  function activateConsoleFocus() {
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    if (active && typeof active.click === 'function') active.click();
+  }
+  function gamepadPressed(key, pressed, callback) {
+    if (pressed && !gamepadLatch[key]) callback();
+    gamepadLatch[key] = pressed;
+  }
+  function pollGamepad() {
+    const pads = typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [];
+    const pad = pads && [...pads].find(Boolean);
+    if (pad) {
+      const buttons = pad.buttons || [];
+      const up = Boolean(buttons[12]?.pressed || pad.axes?.[1] < -.65);
+      const down = Boolean(buttons[13]?.pressed || pad.axes?.[1] > .65);
+      const left = Boolean(buttons[14]?.pressed || pad.axes?.[0] < -.65);
+      const right = Boolean(buttons[15]?.pressed || pad.axes?.[0] > .65);
+      gamepadPressed('up', up || left, () => moveConsoleFocus(-1));
+      gamepadPressed('down', down || right, () => moveConsoleFocus(1));
+      gamepadPressed('confirm', Boolean(buttons[0]?.pressed), activateConsoleFocus);
+      gamepadPressed('back', Boolean(buttons[1]?.pressed), () => { if (state.complete && state.view !== 'home') { state.view = 'home'; persist(); render(); } });
+    }
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') gamepadAnimationFrame = window.requestAnimationFrame(pollGamepad);
+  }
+  function setupConsoleControls() {
+    if (typeof document === 'undefined' || typeof document.addEventListener !== 'function' || document.__valeConsoleControlsBound) return;
+    document.__valeConsoleControlsBound = true;
+    document.addEventListener('keydown', (event) => {
+      const tag = event.target?.tagName;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
+      if (['ArrowDown', 'ArrowRight'].includes(event.key)) { event.preventDefault(); moveConsoleFocus(1); }
+      if (['ArrowUp', 'ArrowLeft'].includes(event.key)) { event.preventDefault(); moveConsoleFocus(-1); }
+      if (event.key === 'Enter' || event.key === ' ') { const active = document.activeElement; if (active && typeof active.click === 'function') { event.preventDefault(); active.click(); } }
+      if ((event.key === 'Escape' || event.key === 'Backspace') && state.complete && state.view !== 'home') { event.preventDefault(); state.view = 'home'; persist(); render(); }
+    });
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('gamepadconnected', () => { if (gamepadAnimationFrame === null) pollGamepad(); });
+      window.addEventListener('gamepaddisconnected', () => { if (typeof window.cancelAnimationFrame === 'function' && gamepadAnimationFrame !== null) window.cancelAnimationFrame(gamepadAnimationFrame); gamepadAnimationFrame = null; });
+    }
+  }
   window.ValeFightManager = { reset: () => resetCareer(), getState: () => structuredClone(state) };
+  setupConsoleControls();
   render();
 }());

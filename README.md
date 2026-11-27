@@ -1,4 +1,4 @@
-# Vale Fight Manager — MVP Fases 1 a 13 + Evoluções 14 a 20
+# Vale Fight Manager — MVP Fases 1 a 13 + Evoluções 14 a 21
 
 Vertical slice jogável do simulador de gestão de carreiras de boxe e MMA. Esta entrega trabalha com atletas, eventos e organizações fictícios e salva a carreira no `localStorage` do navegador.
 
@@ -51,10 +51,12 @@ Vertical slice jogável do simulador de gestão de carreiras de boxe e MMA. Esta
 - Perfil portátil: exportação e importação de um arquivo JSON local para levar a carreira entre navegadores, sem depender de serviço externo.
 - Direção audiovisual da Fight Night: som procedural opcional no próprio navegador para sino, impactos, intervalos e encerramento, sempre desligado por padrão.
 - Feed acessível de transmissão: legendas ao vivo, três leituras de câmera (transmissão, cinema e tática) e redução de movimento persistentes na carreira.
+- Direção de carreira: escolha de prioridades sazonais com prazo, progresso, bônus reais em luta/mídia/operação, recompensas e registro permanente no passaporte.
+- Navegação pensada para tela grande: foco por teclado, suporte a direcional e botões A/B de gamepad quando o navegador disponibiliza um controle compatível.
 
 ## Roadmap
 
-O plano do MVP teve **13 lotes no total**, todos concluídos. Esta versão também entrega as **Evoluções 14 a 20**: temporada mundial, rota de cinturão, legado de campeão, Fight Night 2D aprofundada, produção comercial, expansão regional, passaporte de carreira e direção audiovisual local. A visão das próximas evoluções está em [FUTURE_VISION.md](FUTURE_VISION.md).
+O plano do MVP teve **13 lotes no total**, todos concluídos. Esta versão também entrega as **Evoluções 14 a 21**: temporada mundial, rota de cinturão, legado de campeão, Fight Night 2D aprofundada, produção comercial, expansão regional, passaporte de carreira, direção audiovisual local e direção de carreira com navegação de controle. A visão das próximas evoluções está em [FUTURE_VISION.md](FUTURE_VISION.md).
 
 ## Como executar
 
@@ -76,13 +78,14 @@ node scripts/test-event-commercial.mjs
 node scripts/test-expansion-network.mjs
 node scripts/test-career-archive.mjs
 node scripts/test-broadcast-director.mjs
+node scripts/test-career-director.mjs
 ```
 
 O comando garante a presença dos artefatos essenciais da entrega. Os comportamentos centrais são executados diretamente no navegador.
 
 ## Limites atuais
 
-Ainda não há animação 2D quadro a quadro, cloud save autenticado, narração gravada/trilha licenciada, renovação/rescisão avançadas, mapa de assentos individual ou entidades reais. A Fight Night é uma simulação automatizada de gestão; o ranking e os circuitos são independentes e construídos apenas com conteúdo fictício.
+Ainda não há animação 2D quadro a quadro, cloud save autenticado, narração gravada/trilha licenciada, renovação/rescisão avançadas, mapa de assentos individual ou entidades reais. A navegação por controle usa a Gamepad API que o navegador disponibilizar; a Fight Night é uma simulação automatizada de gestão e os circuitos continuam inteiramente fictícios.
 
 ## Créditos de asset
 
